@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+		/>
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0c0f" />
+		<meta name="color-scheme" content="light dark" />
+		<meta
+			name="description"
+			content="Portal Layanan Cek Turnitin LPPM Universitas Tangerang Raya (UNTARA) — Pengajuan, perbaikan berkas, dan unduh hasil cek similarity."
+		/>
+		<title>Portal Cek Turnitin LPPM UNTARA</title>
+		<script>
+			(function () {
+				try {
+					var saved = localStorage.getItem('lppm_turnitin_theme_v1');
+					var theme =
+						saved === 'light' || saved === 'dark'
+							? saved
+							: window.matchMedia('(prefers-color-scheme: dark)').matches
+								? 'dark'
+								: 'light';
+					document.documentElement.dataset.theme = theme;
+					document.documentElement.style.colorScheme = theme;
+					var color = theme === 'dark' ? '#0b0c0f' : '#f5f6f8';
+					document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+						meta.setAttribute('content', color);
+					});
+				} catch (e) {}
+			})();
+		</script>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+			rel="stylesheet"
+		/>
+		<script src="https://accounts.google.com/gsi/client" async defer></script>
+		%sveltekit.head%
+	</head>
+	<body>
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

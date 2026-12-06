@@ -1,0 +1,4 @@
+# Tes boleh memakai unwrap/expect/panic; kode produksi tidak (lihat [lints.clippy] di Cargo.toml).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

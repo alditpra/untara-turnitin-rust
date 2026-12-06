@@ -1,0 +1,85 @@
+[package]
+name = "lppm-turnitin"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+publish = false
+description = "Backend API Portal Layanan Cek Turnitin LPPM UNTARA"
+
+[lib]
+name = "lppm_turnitin"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lppm-turnitin"
+path = "src/main.rs"
+
+# Tes integrasi memerlukan `test-util`: tanpa fitur itu tes tidak dibangun, bukan dijalankan
+# terhadap environment mesin ini (lihat `/etc/lppm-turnitin/env` sungguhan).
+[[test]]
+name = "api"
+path = "tests/api.rs"
+required-features = ["test-util"]
+
+[[test]]
+name = "cli"
+path = "tests/cli.rs"
+required-features = ["test-util"]
+
+[features]
+# Utilitas untuk tes integrasi (verifier palsu, mailer perekam, dan `LPPM_ENV_FILE` untuk
+# mengarahkan berkas environment layanan ke folder sementara). Jangan diaktifkan di produksi.
+test-util = ["dep:tempfile"]
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono-tz = "0.10"
+clap = { version = "4", features = ["derive"] }
+dotenvy = "0.15"
+# v12 mewajibkan tepat satu backend kripto; `rust_crypto` murni Rust (tanpa C), cocok untuk build statis.
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+lettre = { version = "0.11", default-features = false, features = [
+    "builder",
+    "smtp-transport",
+    "rustls-tls",
+] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio",
+    "sqlite",
+    "macros",
+    "migrate",
+    "derive",
+] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "fs", "net"] }
+# Hanya `StreamExt::next` untuk membaca hasil kueri baris demi baris.
+tokio-stream = { version = "0.1", default-features = false }
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid = { version = "1", features = ["v4"] }
+
+# Hanya untuk `test-util` (server uji memakai folder data sementara).
+tempfile = { version = "3", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+# Menahan std::sync::Mutex melewati .await dapat dead-lock; guard-nya juga membuat future !Send.
+await_holding_lock = "deny"
+unwrap_used = "warn"
+panic = "warn"
+todo = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

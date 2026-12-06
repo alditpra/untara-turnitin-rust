@@ -1,0 +1,73 @@
+# Layanan systemd untuk API Portal Cek Turnitin LPPM (biner Rust `lppm-turnitin`).
+#
+# Pemasangan (sebagai root, sesuai README.md):
+#   useradd --system --home-dir /home/lppm-turnitin --shell /usr/sbin/nologin lppm
+#   install -d -o lppm -g lppm -m 0700 /home/lppm-turnitin             # folder data
+#   install -Dm755 lppm-turnitin /usr/local/bin/lppm-turnitin
+#   install -D -o root -g lppm -m 0640 env /etc/lppm-turnitin/env      # lihat .env.example
+#   install -Dm644 lppm-turnitin.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now lppm-turnitin
+#   sudo -u lppm lppm-turnitin staff add admin@untara.ac.id            # admin pertama
+#
+# Berkas env harus terbaca user lppm (root:lppm, 0640): selain layanan, ia dibaca perintah
+# admin `staff`, `setting`, dan `backup` yang dijalankan sebagai user itu.
+#
+# Folder data (/home/lppm-turnitin) ditetapkan di dua tempat yang harus sama: `DATA_DIR` di
+# berkas env, serta `BindPaths=` dan `WorkingDirectory=` di bawah. Foldernya dibuat manual
+# saat pemasangan dengan mode 0700 (milik lppm), sehingga hanya user lppm dan root yang boleh
+# membaca database serta berkas mahasiswa di dalamnya. Bila folder itu tidak ada, layanan gagal
+# start — database tidak pernah dibuat di tempat lain.
+#
+# Log: `journalctl -u lppm-turnitin -f`.
+
+[Unit]
+Description=API Portal Layanan Cek Turnitin LPPM
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lppm
+Group=lppm
+ExecStart=/usr/local/bin/lppm-turnitin serve
+EnvironmentFile=/etc/lppm-turnitin/env
+# Satu arena malloc (glibc). Tanpa ini tiap thread memakai arena sendiri, dan memori yang sudah
+# dilepas setelah unggahan bersamaan tidak dikembalikan ke sistem: diukur dengan biner release,
+# RSS tetap ±194 MiB setelah 8 permintaan besar bersamaan, versus ±45 MiB dengan arena satu.
+Environment=MALLOC_ARENA_MAX=1
+WorkingDirectory=/home/lppm-turnitin
+Restart=on-failure
+RestartSec=3
+
+# Batas terakhir pemakaian memori layanan (termasuk semua thread-nya). Diukur dengan biner
+# release (RSS): ±13 MiB saat senggang; ±27 MiB per unggahan terbesar yang sedang diproses
+# (PDF hasil 10 MiB), sampai ±36 MiB bila beberapa unggahan datang bersamaan; dan ±32 MiB per
+# permintaan sampah berukuran maksimal (16 MiB) yang dikirim tanpa login. Jadi sekitar 13
+# permintaan berukuran maksimal yang diproses bersamaan masih aman. Di atas batas ini layanan
+# dihentikan paksa lalu dijalankan lagi karena Restart=on-failure (±3 detik), sehingga layanan
+# lain di VPS tidak ikut kehabisan memori. Unggahan mahasiswa (paling besar 2 MB) jauh lebih
+# kecil dari itu. Bila VPS ber-RAM besar dan batas ini tercapai saat jam sibuk, naikkan nilainya.
+MemoryMax=512M
+
+# Pembatasan akses: layanan ini hanya perlu membaca binernya serta menulis ke folder datanya
+# dan TMPDIR pribadinya sendiri.
+NoNewPrivileges=true
+ProtectSystem=strict
+# Folder /home, /root, dan /run/user disembunyikan; hanya folder data yang ditampilkan lagi.
+# Harus lewat `BindPaths=`: dengan `ProtectHome=tmpfs`, `ReadWritePaths=` gagal saat start.
+ProtectHome=tmpfs
+BindPaths=/home/lppm-turnitin
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

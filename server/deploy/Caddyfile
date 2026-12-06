@@ -1,0 +1,52 @@
+# Reverse proxy untuk API Portal Cek Turnitin LPPM.
+#
+# Frontend tetap di Cloudflare Pages; Caddy hanya meneruskan permintaan API dari subdomain
+# ini ke server Rust yang mendengarkan di localhost. Sertifikat HTTPS diurus otomatis.
+#
+# Ganti dua kemunculan nama domain di bawah dengan subdomain API Anda, lalu:
+#   install -Dm644 Caddyfile /etc/caddy/Caddyfile
+#   systemctl reload caddy
+#
+# Opsi global (blok paling atas) berlaku untuk semua situs di berkas ini. Bila blok situs di
+# bawah nanti digabungkan ke Caddyfile yang sudah melayani situs lain, blok itu ikut berlaku
+# untuk situs-situs tersebut.
+{
+	servers {
+		timeouts {
+			# Batas keras satu unggahan dari klien. Frontend sendiri berhenti menunggu setelah
+			# 45 detik, jadi unggahan yang sah selalu selesai jauh sebelum ini. Tanpa batas, klien
+			# yang mengirim sedikit-sedikit bisa menahan satu koneksi (dan memorinya) selama
+			# apa pun.
+			read_body 60s
+		}
+	}
+}
+
+api.turnitin.untara.ac.id {
+	encode zstd gzip
+
+	# Sama dengan batas di server Rust (16 MiB). PDF hasil 10 MiB menjadi ±13,3 MiB sebagai
+	# base64, jadi masih ada ruang. Caddy menolak lebih dulu dengan HTTP 413, sehingga body
+	# yang lebih besar dari ini tidak pernah dibaca server.
+	request_body {
+		max_size 16MiB
+	}
+
+	reverse_proxy 127.0.0.1:8080 {
+		# Batas waktu koneksi Caddy ke server Rust: menunggu server membaca permintaan yang
+		# dikirimkan ke sana (`write_timeout`) dan mengirim jawabannya (`read_timeout`). Ini
+		# bukan batas waktu unggahan dari klien — itu diatur `read_body` di blok global atas.
+		transport http {
+			read_timeout 60s
+			write_timeout 60s
+		}
+	}
+
+	# Log akses aktif secara bawaan: metode, URL, status, alamat IP klien, dan header permintaan
+	# (`Authorization` dan `Cookie` disensor otomatis). Token Google dan isi unggahan ada di
+	# body, yang tidak pernah dicatat. Keluaran ke stderr, yang oleh systemd masuk ke journal
+	# (`journalctl -u caddy`). Jangan memakai `output journal`: modul itu hanya ada di build
+	# Caddy dengan plugin caddy-journal, dan biner resmi menolak memuat konfigurasi yang
+	# memakainya.
+	log
+}
