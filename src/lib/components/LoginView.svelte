@@ -248,6 +248,10 @@
 		min-height: 44px;
 		display: flex;
 		justify-content: center;
+		/* Tombol Google digambar Google di iframe bertema terang. Tanpa ini iframe mewarisi
+		   color-scheme: dark dari halaman, dan Chromium melukis kanvasnya putih pekat sehingga
+		   tombol pil tampak berada di dalam kotak putih saat mode gelap. */
+		color-scheme: light;
 	}
 
 	.gsi-skeleton {

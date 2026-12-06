@@ -90,5 +90,8 @@
 		display: flex;
 		justify-content: center;
 		width: 100%;
+		/* Sama seperti .gsi-slot di LoginView: mencegah kanvas iframe Google menjadi putih
+		   saat mode gelap. */
+		color-scheme: light;
 	}
 </style>
