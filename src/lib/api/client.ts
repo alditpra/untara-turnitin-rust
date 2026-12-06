@@ -1,7 +1,19 @@
 import { mockRequest } from '#lib/api/mockBackend';
 import type { ApiErrorInfo } from '#lib/types';
 
+const REQUEST_TIMEOUT_MS = 28_000;
 const UPLOAD_ACTIONS = new Set(['submitTicket', 'submitFix', 'submitRevision', 'submitResult']);
+/** Batas unggah untuk request kecil. */
+const UPLOAD_BASE_TIMEOUT_MS = 45_000;
+/** Kecepatan unggah terendah (±285 kbit/s) yang masih diberi kesempatan selesai. Jalur Worker →
+ *  tunnel → VPS terukur membiarkan unggahan 10 MB berjalan 6,5 menit, jadi satu-satunya pemotong
+ *  unggahan lambat adalah batas waktu di sini. */
+const MIN_UPLOAD_BYTES_PER_SEC = 35 * 1024;
+const REQUEST_TIMEOUT_MESSAGE =
+	'Koneksi ke server LPPM terlalu lama merespons. Coba beberapa saat lagi.';
+const UPLOAD_TIMEOUT_MESSAGE =
+	'Unggah terlalu lama; koneksi mungkin lambat atau terputus. Berkas masih terpilih. ' +
+	'Untuk file besar, gunakan Wi-Fi. Sebelum mencoba lagi, periksa dulu apakah data sudah masuk.';
 const TECHNICAL_ERROR_CODES = new Set([
 	'TIMEOUT',
 	'NETWORK_ERROR',
@@ -14,6 +26,12 @@ const TECHNICAL_ERROR_CODES = new Set([
 
 export function isTechnicalErrorCode(code: string): boolean {
 	return TECHNICAL_ERROR_CODES.has(code);
+}
+
+/** Batas waktu unggah mengikuti ukuran body: file besar di koneksi lambat butuh beberapa menit,
+ *  sedangkan request kecil tetap cepat gagal saat koneksi mati. */
+export function uploadTimeoutMs(bodyBytes: number): number {
+	return Math.max(UPLOAD_BASE_TIMEOUT_MS, Math.ceil((bodyBytes / MIN_UPLOAD_BYTES_PER_SEC) * 1000));
 }
 
 export class ApiClientError extends Error {
@@ -57,7 +75,10 @@ async function postApi<T>(
 	idToken: string,
 	payload: Record<string, unknown>
 ): Promise<T> {
-	const timeoutMs = UPLOAD_ACTIONS.has(action) ? 45_000 : 28_000;
+	// Panjang string ≈ byte di jaringan: hampir seluruh body adalah base64 (ASCII).
+	const isUpload = UPLOAD_ACTIONS.has(action);
+	const body = JSON.stringify({ action, idToken, payload });
+	const timeoutMs = isUpload ? uploadTimeoutMs(body.length) : REQUEST_TIMEOUT_MS;
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -68,18 +89,14 @@ async function postApi<T>(
 			headers: {
 				'Content-Type': 'text/plain;charset=utf-8'
 			},
-			body: JSON.stringify({
-				action,
-				idToken,
-				payload
-			}),
+			body,
 			signal: controller.signal
 		});
 	} catch (err) {
 		if (err instanceof DOMException && err.name === 'AbortError') {
 			throw new ApiClientError(
 				'TIMEOUT',
-				'Koneksi ke server LPPM terlalu lama merespons. Coba beberapa saat lagi.',
+				isUpload ? UPLOAD_TIMEOUT_MESSAGE : REQUEST_TIMEOUT_MESSAGE,
 				action
 			);
 		}
