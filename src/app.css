@@ -382,10 +382,11 @@ button:disabled {
 	transform: scale(0.97);
 }
 
-/* List entrance: subtle stagger, capped at 8 steps, never blocks input */
+/* List entrance: eased stagger (shrinking gaps, so it reads as a wave), capped at 8 steps, never
+   blocks input. Browsers without sqrt() get no stagger instead of a broken one. */
 .rise {
 	animation: rise 280ms var(--ease-out) both;
-	animation-delay: calc(min(var(--i, 0), 8) * 35ms);
+	animation-delay: calc(140ms * sqrt(min(var(--i, 0), 8) / 8));
 }
 
 @keyframes rise {
@@ -609,8 +610,10 @@ button:disabled {
 	color: var(--text-3);
 }
 
-.input:hover:not(:disabled, :read-only, :focus) {
-	border-color: var(--bg-muted);
+@media (hover: hover) and (pointer: fine) {
+	.input:hover:not(:disabled, :read-only, :focus) {
+		border-color: var(--bg-muted);
+	}
 }
 
 .input:focus {
@@ -1236,5 +1239,12 @@ input[type='search']::-webkit-search-cancel-button {
 	.rise,
 	.page-enter {
 		animation: none !important;
+	}
+
+	/* A frozen spinner looks stuck: keep it rotating, just slower */
+	.spin,
+	.spinner {
+		animation-duration: 1.6s !important;
+		animation-iteration-count: infinite !important;
 	}
 }
