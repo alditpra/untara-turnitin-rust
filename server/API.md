@@ -96,7 +96,7 @@ bootstrap berikutnya.
 
 ## 4. Berkas
 
-- Naskah: `.docx`, maks 2 MB. Bukti pembayaran: `.jpg`/`.jpeg`/`.png`, maks 600 KB. PDF hasil:
+- Naskah: `.docx`, maks 10 MB. Bukti pembayaran: `.jpg`/`.jpeg`/`.png`, maks 600 KB. PDF hasil:
   `.pdf`, maks 10 MB.
 - Ukuran dihitung dari panjang base64 (`ceil(len × 3 / 4)`) dengan toleransi 1 KiB; `sizeBytes`
   dari klien diabaikan. Awalan `data:…;base64,` boleh ada dan dibuang.

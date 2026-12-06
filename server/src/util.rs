@@ -264,10 +264,10 @@ pub struct UploadRules {
     pub max_bytes: usize,
 }
 
-/// Naskah `.docx`, maksimal 2 MiB.
+/// Naskah `.docx`, maksimal 10 MiB.
 pub const NASKAH_RULES: UploadRules = UploadRules {
     extensions: &["docx"],
-    max_bytes: 2 * 1024 * 1024,
+    max_bytes: 10 * 1024 * 1024,
 };
 
 /// Bukti pembayaran `jpg`/`jpeg`/`png`, maksimal 600 KiB (sudah dikompresi di browser).

@@ -14,7 +14,7 @@ Aplikasi web layanan pengecekan similarity **Turnitin**: frontend **SvelteKit (S
 
 ### Portal Mahasiswa
 - **Login Akun Google** (Google Identity Services) dan pengisian profil 1 kali (NIM, Nama Lengkap, Program Studi, No. WhatsApp) — mendukung edit profil & WhatsApp kapan saja.
-- **Pengajuan Cek Baru:** Unggah naskah (`.docx`, maks 2 MB) dan bukti pembayaran (`.jpg` / `.jpeg` / `.png`, maks 10 MB; dikompres otomatis di browser sebelum dikirim).
+- **Pengajuan Cek Baru:** Unggah naskah (`.docx`, maks 10 MB) dan bukti pembayaran (`.jpg` / `.jpeg` / `.png`, maks 10 MB; dikompres otomatis di browser sebelum dikirim).
 - **1 Tiket = 1 Pembayaran:**
   - Jika berkas salah/buram (`Perlu Perbaikan`), mahasiswa mengganti file yang diminta saja tanpa membayar ulang.
   - Jika skor melebihi batas kelulusan (`Revisi`), mahasiswa dapat mengirim naskah revisi pada tiket yang sama hingga **3x total pengecekan** (`1x` awal + `2x` revisi, dapat diatur lewat `maksCekPerTiket`) tanpa membayar ulang.
@@ -33,7 +33,7 @@ Aplikasi web layanan pengecekan similarity **Turnitin**: frontend **SvelteKit (S
 ### Batas Berkas
 | Jenis Berkas | Format | Batas Maksimal | Keterangan |
 | --- | --- | --- | --- |
-| File Naskah (awal, perbaikan, revisi) | `.docx` | **2 MB** | Disarankan tanpa cover & daftar pustaka |
+| File Naskah (awal, perbaikan, revisi) | `.docx` | **10 MB** | Disarankan tanpa cover & daftar pustaka |
 | Bukti Pembayaran | `.jpg`, `.jpeg`, `.png` | **10 MB** (berkas asli) | Otomatis diperkecil di browser hingga ≤ 600 KB agar cepat diunggah |
 | PDF Hasil Turnitin (Admin) | `.pdf` | **10 MB** | Diunggah admin setelah pengecekan selesai |
 

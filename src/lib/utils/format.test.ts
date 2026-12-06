@@ -52,12 +52,12 @@ describe('format and validation utilities', () => {
 	});
 
 	it('validates allowed extension and max size', () => {
-		const bigDocx = new File([new Uint8Array(2 * 1024 * 1024 + 1024)], 'skripsi.docx', {
+		const bigDocx = new File([new Uint8Array(10 * 1024 * 1024 + 1024)], 'skripsi.docx', {
 			type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 		});
 		expect(
 			validateUploadFile(bigDocx, UPLOAD_RULES.naskah.exts, UPLOAD_RULES.naskah.maxBytes, 'File Naskah')
-		).toContain('2 MB');
+		).toContain('10 MB');
 
 		const pdfNaskah = new File(['%PDF'], 'naskah.pdf', { type: 'application/pdf' });
 		expect(

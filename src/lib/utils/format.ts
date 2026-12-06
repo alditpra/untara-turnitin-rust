@@ -175,8 +175,8 @@ export const UPLOAD_RULES = {
 	naskah: {
 		accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 		exts: ['docx'],
-		maxBytes: 2 * 1024 * 1024,
-		helper: 'DOCX · maks 2 MB'
+		maxBytes: 10 * 1024 * 1024,
+		helper: 'DOCX · maks 10 MB'
 	},
 	buktiBayar: {
 		accept: '.jpg,.jpeg,.png,image/jpeg,image/png',

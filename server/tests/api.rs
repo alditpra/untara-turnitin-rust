@@ -1157,6 +1157,29 @@ async fn largest_legit_upload_fits_the_body_limit() {
     );
 }
 
+/// Naskah terbesar yang diizinkan (10 MiB → ±13,3 MiB base64) masih masuk batas body, seperti
+/// PDF hasil: unggahan mahasiswa yang sah tidak ditolak dengan HTTP 413.
+#[tokio::test]
+async fn largest_legit_naskah_fits_the_body_limit() {
+    let server = TestServer::start().await;
+    register_rina(&server).await;
+
+    let data = ok(server
+        .call(
+            TOKEN_STUDENT,
+            "submitTicket",
+            json!({
+                "jenisDokumen": "Proposal Skripsi",
+                "judulSingkat": "Naskah terbesar",
+                "naskah": upload("naskah.docx", DOCX_MIME, &vec![0_u8; 10 * 1024 * 1024]),
+                "buktiBayar": bukti(),
+            }),
+        )
+        .await)
+    .await;
+    assert_eq!(data["ticket"]["status"], "Menunggu");
+}
+
 /// Body dengan terlalu banyak nilai JSON ditolak sebelum token diperiksa. Tanpa batas ini,
 /// body berisi jutaan angka kecil menjadi pohon JSON ±32 kali lebih besar dari body-nya.
 #[tokio::test]
@@ -1756,7 +1779,7 @@ async fn submit_ticket_requires_profile_and_valid_fields() {
     oversize_naskah["naskah"] = upload(
         "naskah.docx",
         DOCX_MIME,
-        &vec![0_u8; 2 * 1024 * 1024 + 2 * 1024],
+        &vec![0_u8; 10 * 1024 * 1024 + 2 * 1024],
     );
     let message = expect_code(
         server
@@ -1767,7 +1790,7 @@ async fn submit_ticket_requires_profile_and_valid_fields() {
     .await;
     assert_eq!(
         message,
-        "File Naskah melebihi batas ukuran maksimal (2 MB)."
+        "File Naskah melebihi batas ukuran maksimal (10 MB)."
     );
 }
 
