@@ -36,7 +36,6 @@
 		base64ToBlobUrl,
 		buildTicketWhatsappMessage,
 		canReviseTicket,
-		downloadBlob,
 		fileToPayload,
 		formatDateTime,
 		formatTotalSize,
@@ -433,23 +432,8 @@
 		if (ticket.status !== 'Lulus' || downloadingCertId === ticket.idTiket) return;
 		downloadingCertId = ticket.idTiket;
 		try {
-			const { buildCertificateFileName, generateCertificatePdf } = await import(
-				'#lib/utils/certificatePdf'
-			);
-			const pdfBytes = await generateCertificatePdf(ticket, {
-				batasLulusSimilarity: batasLulus
-			});
-			const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
-			downloadBlob(blob, buildCertificateFileName(ticket));
-			toast.success(
-				'Surat keterangan diunduh',
-				`Surat keterangan Turnitin untuk ${ticket.nama} (${ticket.idTiket}) siap digunakan.`
-			);
-		} catch (err) {
-			toast.error(
-				'Gagal membuat surat PDF',
-				getErrorMessage(err, 'Terjadi kesalahan saat menyusun surat keterangan.')
-			);
+			const { downloadCertificate } = await import('#lib/utils/downloadCertificate');
+			await downloadCertificate(ticket, { batasLulusSimilarity: batasLulus });
 		} finally {
 			downloadingCertId = null;
 		}

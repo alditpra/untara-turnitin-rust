@@ -18,6 +18,7 @@ Aplikasi web layanan pengecekan similarity **Turnitin**: frontend **SvelteKit (S
 - **1 Tiket = 1 Pembayaran:**
   - Jika berkas salah/buram (`Perlu Perbaikan`), mahasiswa mengganti file yang diminta saja tanpa membayar ulang.
   - Jika skor melebihi batas kelulusan (`Revisi`), mahasiswa dapat mengirim naskah revisi pada tiket yang sama hingga **3x total pengecekan** (`1x` awal + `2x` revisi, dapat diatur lewat `maksCekPerTiket`) tanpa membayar ulang.
+- **Unduh Surat Keterangan Lulus:** Untuk tiket berstatus `Lulus`, mahasiswa bisa mengunduh surat keterangan hasil cek Turnitin (PDF) langsung dari kartu tiketnya, tanpa perlu meminta admin. Surat disusun di browser dari data tiket, sama seperti yang diunduh admin.
 - **Cek Status & Riwayat PDF:** Modal `Cek status` dengan timeline progres langsung, tombol `Refresh`, riwayat skor & unduh PDF per putaran cek, serta opsi siapkan pesan WhatsApp konfirmasi ke Admin LPPM resmi.
 
 ### Dashboard Admin LPPM

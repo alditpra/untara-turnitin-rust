@@ -94,6 +94,8 @@
 
 	let maxQueue = $derived(portal.settings?.maksAntreanAktif ?? 3);
 	let maxChecks = $derived(portal.settings?.maksCekPerTiket ?? 3);
+	let batasLulus = $derived(portal.settings?.batasLulusSimilarity ?? 25);
+	let downloadingCertId = $state<string | null>(null);
 	let activeQueueCount = $derived(portal.activeStudentQueueCount);
 	let queueFull = $derived(activeQueueCount >= maxQueue);
 
@@ -186,6 +188,17 @@
 			return;
 		}
 		void portal.downloadFile(ticket.idTiket, 'hasil');
+	}
+
+	async function handleDownloadCertificate(ticket: Ticket) {
+		if (ticket.status !== 'Lulus' || downloadingCertId === ticket.idTiket) return;
+		downloadingCertId = ticket.idTiket;
+		try {
+			const { downloadCertificate } = await import('#lib/utils/downloadCertificate');
+			await downloadCertificate(ticket, { batasLulusSimilarity: batasLulus });
+		} finally {
+			downloadingCertId = null;
+		}
 	}
 
 	function goToNewSubmission(prefillJenis?: string) {
@@ -361,10 +374,29 @@
 		{#if busy}
 			<LoaderCircle size={16} class="spin" />
 			Mengunduh…
+			{:else}
+				<Download size={16} />
+				Unduh PDF
+			{/if}
+		</button>
+	{/snippet}
+
+{#snippet certificateBtn(t: Ticket)}
+	{@const busy = downloadingCertId === t.idTiket}
+	<button
+		type="button"
+		class="btn btn-primary"
+		title={busy ? 'Membuat surat…' : 'Unduh surat keterangan lulus Turnitin (PDF)'}
+		aria-busy={busy}
+		disabled={busy}
+		onclick={() => void handleDownloadCertificate(t)}
+	>
+		{#if busy}
+			<LoaderCircle size={16} class="spin" />
 		{:else}
-			<Download size={16} />
-			Unduh PDF
+			<FileText size={16} />
 		{/if}
+		{busy ? 'Membuat surat…' : 'Unduh surat'}
 	</button>
 {/snippet}
 
@@ -431,7 +463,8 @@
 					Perbaiki berkas
 				</button>
 			{:else if t.status === 'Lulus'}
-				{@render pdfDownloadBtn(t, true, historyCount)}
+				{@render pdfDownloadBtn(t, false, historyCount)}
+				{@render certificateBtn(t)}
 			{:else if t.status === 'Revisi'}
 				{@render pdfDownloadBtn(t, false, historyCount)}
 				{#if revisable}
