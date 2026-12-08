@@ -2,7 +2,7 @@
 	import { Download, LoaderCircle } from '@lucide/svelte';
 	import { portal } from '#lib/stores/portal.svelte';
 	import type { Ticket } from '#lib/types';
-	import { formatDateTime } from '#lib/utils/format';
+	import { downloadButtonLabel, formatDateTime } from '#lib/utils/format';
 	import ResponsiveSheet from '#lib/components/ResponsiveSheet.svelte';
 
 	let {
@@ -65,19 +65,24 @@
 					{/if}
 
 					{#if item.fileHasilId}
+						{@const busy = portal.busyActionKey === dlKey}
+						{@const loaded = busy && portal.downloadProgress?.key === dlKey
+							? portal.downloadProgress.loaded
+							: null}
 						<div class="hist-actions">
 							<button
 								type="button"
 								class="btn btn-sm {isLatest ? 'btn-primary' : 'btn-secondary'}"
-								disabled={portal.busyActionKey === dlKey}
+								disabled={busy}
+								aria-busy={busy}
 								onclick={() => void portal.downloadFile(ticket.idTiket, 'hasil', item.putaran)}
 							>
-								{#if portal.busyActionKey === dlKey}
+								{#if busy}
 									<LoaderCircle size={15} class="spin" />
 								{:else}
 									<Download size={15} />
 								{/if}
-								{portal.busyActionKey === dlKey ? 'Mengunduh…' : `Unduh PDF #${item.putaran}`}
+								{busy ? downloadButtonLabel(loaded) : `Unduh PDF #${item.putaran}`}
 							</button>
 						</div>
 					{/if}

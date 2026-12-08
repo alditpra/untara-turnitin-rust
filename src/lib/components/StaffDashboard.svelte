@@ -25,6 +25,7 @@
 	} from '@lucide/svelte';
 	import { portal } from '#lib/stores/portal.svelte';
 	import { toast } from '#lib/stores/toast.svelte';
+	import { isCancelledError } from '#lib/api/client';
 	import type {
 		DeleteHistoryPreview,
 		FileBlobResponse,
@@ -36,6 +37,7 @@
 		base64ToBlobUrl,
 		buildTicketWhatsappMessage,
 		canReviseTicket,
+		downloadButtonLabel,
 		fileToPayload,
 		formatDateTime,
 		formatTotalSize,
@@ -420,6 +422,20 @@
 		);
 	}
 
+	function isClaiming(ticket: Ticket): boolean {
+		return portal.busyActionKey === `claim:${ticket.idTiket}`;
+	}
+
+	/** Tooltip tombol "Naskah" saat mengunduh. Jumlah data tidak masuk label tombolnya: tombol aksi
+	    di baris ini berbagi lebar yang sempit di ponsel. */
+	function claimDownloadLabel(ticket: Ticket): string {
+		return downloadButtonLabel(
+			portal.downloadProgress?.key === `claim:${ticket.idTiket}`
+				? portal.downloadProgress.loaded
+				: null
+		);
+	}
+
 	function handleHasilClick(ticket: Ticket) {
 		if ((ticket.riwayatCek?.length ?? 0) > 1) {
 			openHistorySheet(ticket);
@@ -557,7 +573,7 @@
 			}
 		} catch (err) {
 			resultUploadPhase = 'idle';
-			resultFormErr = getErrorMessage(err, 'Gagal menyimpan hasil Turnitin.');
+			if (!isCancelledError(err)) resultFormErr = getErrorMessage(err, 'Gagal menyimpan hasil Turnitin.');
 		}
 	}
 
@@ -822,6 +838,7 @@
 		resultTicket ? portal.busyActionKey === `submitResult:${resultTicket.idTiket}` : false
 	);
 	let resultUploadPhase = $state<UploadPhase>('idle');
+	let resultUploading = $derived(resultUploadPhase === 'uploading' || resultUploadPhase === 'slow');
 	let isSavingReqFix = $derived(
 		reqFixTicket ? portal.busyActionKey === `requestFix:${reqFixTicket.idTiket}` : false
 	);
@@ -876,11 +893,13 @@
 
 {#snippet hasilDownloadBtn(t: Ticket)}
 	{@const busy = isHasilDownloading(t)}
+	{@const key = `blob:${t.idTiket}:hasil`}
+	{@const loaded = busy && portal.downloadProgress?.key === key ? portal.downloadProgress.loaded : null}
 	<button
 		type="button"
 		class="btn btn-secondary btn-sm act"
 		class:is-busy={busy}
-		title={busy ? 'Mengunduh…' : undefined}
+		title={busy ? downloadButtonLabel(loaded) : undefined}
 		aria-busy={busy}
 		disabled={busy}
 		onclick={() => handleHasilClick(t)}
@@ -1016,10 +1035,14 @@
 									<button
 										type="button"
 										class="btn btn-secondary btn-sm act"
-										disabled={portal.busyActionKey === `claim:${t.idTiket}`}
+										disabled={isClaiming(t)}
+										aria-busy={isClaiming(t)}
+										title={isClaiming(t)
+											? claimDownloadLabel(t)
+											: 'Unduh naskah (tiket terkunci sebagai Diproses)'}
 										onclick={() => void portal.claimAndDownloadNaskah(t.idTiket)}
 									>
-										{#if portal.busyActionKey === `claim:${t.idTiket}`}
+										{#if isClaiming(t)}
 											<LoaderCircle size={15} class="spin" />
 										{:else}
 											<Download size={15} />
@@ -1476,11 +1499,25 @@
 	{/if}
 
 	{#snippet footer()}
-		<button type="button" class="btn btn-secondary" disabled={isSavingResult || resultUploadPhase !== 'idle'} onclick={() => (resultSheetOpen = false)}>
-			Batal
+		<button
+			type="button"
+			class="btn btn-secondary"
+			disabled={!resultUploading && (isSavingResult || resultUploadPhase !== 'idle')}
+			onclick={() => (resultUploading ? portal.cancelActiveUpload() : (resultSheetOpen = false))}
+		>
+			{resultUploading ? 'Batalkan' : 'Batal'}
 		</button>
-		<button type="submit" form="result-form" class="btn btn-primary" disabled={isSavingResult || resultUploadPhase !== 'idle'}>
-			{uploadButtonLabel(resultUploadPhase, 'Simpan hasil')}
+		<button
+			type="submit"
+			form="result-form"
+			class="btn btn-primary"
+			disabled={isSavingResult || resultUploadPhase !== 'idle'}
+			aria-busy={resultUploadPhase !== 'idle'}
+		>
+			{#if resultUploadPhase !== 'idle'}
+				<LoaderCircle size={16} class="spin" />
+			{/if}
+			{uploadButtonLabel(resultUploadPhase, 'Simpan hasil', resultUploading ? portal.uploadProgress : null)}
 		</button>
 	{/snippet}
 </ResponsiveSheet>

@@ -126,11 +126,27 @@ export function formatTotalSize(bytes: number): string {
 
 export type UploadPhase = 'idle' | 'reading' | 'uploading' | 'slow';
 
-export function uploadButtonLabel(phase: UploadPhase, idleLabel: string): string {
+/** Label tombol kirim. Bila kemajuan unggah diketahui, persentase lebih informatif daripada
+ *  "menyimpan", karena menunjukkan bahwa prosesnya masih berjalan. */
+export function uploadButtonLabel(
+	phase: UploadPhase,
+	idleLabel: string,
+	progress?: number | null
+): string {
+	if (phase === 'idle') return idleLabel;
 	if (phase === 'reading') return 'Membaca berkas…';
-	if (phase === 'uploading') return 'Mengunggah berkas…';
-	if (phase === 'slow') return 'Menyimpan ke Server LPPM…';
-	return idleLabel;
+	if (typeof progress === 'number') {
+		if (progress >= 1) return 'Menyimpan ke server…';
+		return `Mengunggah… ${Math.round(progress * 100)}%`;
+	}
+	return phase === 'uploading' ? 'Mengunggah berkas…' : 'Menyimpan ke server…';
+}
+
+/** Label tombol unduh. Jumlah data baru ditampilkan setelah cukup besar, supaya unduhan cepat
+ *  tidak berkedip angka. */
+export function downloadButtonLabel(loadedBytes?: number | null): string {
+	if (!loadedBytes || loadedBytes < 256 * 1024) return 'Mengunduh…';
+	return `Mengunduh… ${formatTotalSize(loadedBytes)}`;
 }
 
 export async function runWithSlowHint<T>(

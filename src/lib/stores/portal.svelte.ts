@@ -1,4 +1,11 @@
-import { ApiClientError, callPortalApi, isTechnicalErrorCode } from '#lib/api/client';
+import {
+	ApiClientError,
+	callPortalApi,
+	isCancelledError,
+	isOutcomeUncertain,
+	isTechnicalErrorCode,
+	type ApiCallOptions
+} from '#lib/api/client';
 import { buildDemoToken, resetDemoDb } from '#lib/api/mockBackend';
 import { toast } from '#lib/stores/toast.svelte';
 	import type {
@@ -29,6 +36,11 @@ class PortalStore {
 	isBootstrapping = $state(false);
 	isRefreshing = $state(false);
 	busyActionKey = $state<string | null>(null);
+	/** Kemajuan unggah yang sedang berjalan (0–1); null bila belum diketahui atau tidak ada unggah. */
+	uploadProgress = $state<number | null>(null);
+	/** Data yang sudah diterima untuk unduhan yang sedang berjalan, dengan kunci aksinya. */
+	downloadProgress = $state<{ key: string; loaded: number } | null>(null);
+	private activeUploadController: AbortController | null = null;
 	tokenExpired = $state(false);
 	authError = $state<string | null>(null);
 	authErrorCode = $state<string | null>(null);
@@ -312,18 +324,27 @@ class PortalStore {
 		buktiBayar: FilePayload;
 	}): Promise<Ticket> {
 		if (!this.idToken) throw new Error('Belum login');
-		this.busyActionKey = 'submitTicket';
-		try {
-			const res = await callPortalApi<{ ticket: Ticket }>('submitTicket', this.idToken, payload);
-			this.tickets = [res.ticket, ...this.tickets];
-			this.studentTab = 'dokumen';
-			toast.success('Pengajuan terkirim', `Tiket ${res.ticket.idTiket} masuk ke antrean.`);
-			return res.ticket;
-		} catch (err) {
-			this.handleApiError(err, 'Gagal mengirim pengajuan');
-		} finally {
-			this.busyActionKey = null;
-		}
+		const knownIds = new Set(this.tickets.map((t) => t.idTiket));
+		const { result: res } = await this.runUpload<{ ticket: Ticket }>(
+			'submitTicket',
+			'submitTicket',
+			payload,
+			'Gagal mengirim pengajuan',
+			() => {
+				// Tiket baru dengan jenis dan judul yang sama: pengajuan ini ternyata sudah masuk.
+				const created = this.tickets.find(
+					(t) =>
+						!knownIds.has(t.idTiket) &&
+						t.jenisDokumen === payload.jenisDokumen &&
+						t.judulSingkat.trim() === payload.judulSingkat.trim()
+				);
+				return created ? { ticket: created } : null;
+			}
+		);
+		this.tickets = [res.ticket, ...this.tickets.filter((t) => t.idTiket !== res.ticket.idTiket)];
+		this.studentTab = 'dokumen';
+		toast.success('Pengajuan terkirim', `Tiket ${res.ticket.idTiket} masuk ke antrean.`);
+		return res.ticket;
 	}
 
 	async submitFix(payload: {
@@ -332,39 +353,117 @@ class PortalStore {
 		buktiBayar?: FilePayload;
 	}): Promise<Ticket> {
 		if (!this.idToken) throw new Error('Belum login');
-		this.busyActionKey = `submitFix:${payload.ticketId}`;
-		try {
-			const res = await callPortalApi<{ ticket: Ticket }>('submitFix', this.idToken, payload);
-			this.upsertTicket(res.ticket);
-			toast.success(
-				'Perbaikan dikirim',
-				`Tiket ${res.ticket.idTiket} kembali ke antrean tanpa bayar ulang.`
-			);
-			return res.ticket;
-		} catch (err) {
-			this.handleApiError(err, 'Gagal mengirim perbaikan berkas');
-		} finally {
-			this.busyActionKey = null;
-		}
+		const before = this.tickets.find((t) => t.idTiket === payload.ticketId);
+		const { result: res } = await this.runUpload<{ ticket: Ticket }>(
+			`submitFix:${payload.ticketId}`,
+			'submitFix',
+			payload,
+			'Gagal mengirim perbaikan berkas',
+			() => this.appliedSince(payload.ticketId, before)
+		);
+		this.upsertTicket(res.ticket);
+		toast.success(
+			'Perbaikan dikirim',
+			`Tiket ${res.ticket.idTiket} kembali ke antrean tanpa bayar ulang.`
+		);
+		return res.ticket;
 	}
 
 	async submitRevision(payload: { ticketId: string; naskah: FilePayload }): Promise<Ticket> {
 		if (!this.idToken) throw new Error('Belum login');
-		this.busyActionKey = `submitRevision:${payload.ticketId}`;
+		const before = this.tickets.find((t) => t.idTiket === payload.ticketId);
+		const { result: res } = await this.runUpload<{ ticket: Ticket }>(
+			`submitRevision:${payload.ticketId}`,
+			'submitRevision',
+			payload,
+			'Gagal mengirim naskah revisi',
+			() => this.appliedSince(payload.ticketId, before)
+		);
+		this.upsertTicket(res.ticket);
+		const maks = this.settings?.maksCekPerTiket ?? 3;
+		toast.success(
+			'Revisi dikirim',
+			`Tiket ${res.ticket.idTiket} masuk antrean untuk cek ke-${res.ticket.jumlahCek + 1} dari ${maks}.`
+		);
+		return res.ticket;
+	}
+
+	/** Menghentikan unggah yang sedang berjalan. Berkas dan isian formulir tetap ada. */
+	cancelActiveUpload(): void {
+		this.activeUploadController?.abort();
+	}
+
+	/**
+	 * Satu aksi unggah dengan kemajuan dan pembatalan. Bila galatnya membuat hasilnya tidak pasti
+	 * (waktu habis, koneksi terputus, dibatalkan), data dimuat ulang dan `findApplied` mencari
+	 * bukti bahwa permintaan ternyata sudah diterima server — jadi mencoba lagi tidak membuat
+	 * tiket ganda dan keberhasilan tidak dilaporkan sebagai kegagalan.
+	 */
+	private async runUpload<T>(
+		key: string,
+		action: string,
+		payload: Record<string, unknown>,
+		fallbackMsg: string,
+		findApplied: () => T | null
+	): Promise<{ result: T; recovered: boolean }> {
+		if (!this.idToken) throw new Error('Belum login');
+		const controller = new AbortController();
+		this.busyActionKey = key;
+		this.activeUploadController = controller;
+		this.uploadProgress = null;
+		const options: ApiCallOptions = {
+			signal: controller.signal,
+			onUploadProgress: (fraction) => {
+				if (this.activeUploadController === controller) this.uploadProgress = fraction;
+			}
+		};
 		try {
-			const res = await callPortalApi<{ ticket: Ticket }>('submitRevision', this.idToken, payload);
-			this.upsertTicket(res.ticket);
-			const maks = this.settings?.maksCekPerTiket ?? 3;
-			toast.success(
-				'Revisi dikirim',
-				`Tiket ${res.ticket.idTiket} masuk antrean untuk cek ke-${res.ticket.jumlahCek + 1} dari ${maks}.`
-			);
-			return res.ticket;
+			const result = await callPortalApi<T>(action, this.idToken, payload, options);
+			return { result, recovered: false };
 		} catch (err) {
-			this.handleApiError(err, 'Gagal mengirim naskah revisi');
+			if (isOutcomeUncertain(err) && (await this.reloadTickets())) {
+				const applied = findApplied();
+				if (applied !== null) return { result: applied, recovered: true };
+			}
+			if (isCancelledError(err)) {
+				toast.info('Unggah dibatalkan', 'Berkas masih terpilih; kirim kapan saja.');
+			} else {
+				this.handleApiError(err, fallbackMsg);
+			}
+			throw err;
 		} finally {
+			if (this.activeUploadController === controller) {
+				this.activeUploadController = null;
+				this.uploadProgress = null;
+			}
 			this.busyActionKey = null;
 		}
+	}
+
+	/** Bukti bahwa aksi pada tiket yang sudah ada ternyata sudah diterapkan: setiap perubahan
+	 *  tiket selalu memperbarui `waktuUpdate`. */
+	private appliedSince(ticketId: string, before: Ticket | undefined): { ticket: Ticket } | null {
+		const fresh = this.tickets.find((t) => t.idTiket === ticketId);
+		return fresh && before && fresh.waktuUpdate !== before.waktuUpdate ? { ticket: fresh } : null;
+	}
+
+	/** Memuat ulang data diam-diam; false bila server tidak bisa dihubungi. */
+	private async reloadTickets(): Promise<boolean> {
+		if (!this.idToken) return false;
+		try {
+			this.applyBootstrap(await callPortalApi<BootstrapData>('getBootstrap', this.idToken));
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	private trackDownload(key: string): ApiCallOptions {
+		return {
+			onDownloadProgress: (loaded) => {
+				this.downloadProgress = { key, loaded };
+			}
+		};
 	}
 
 	async claimAndDownloadNaskah(ticketId: string): Promise<void> {
@@ -374,7 +473,8 @@ class PortalStore {
 			const res = await callPortalApi<{ ticket: Ticket; file: FileBlobResponse }>(
 				'claimTicket',
 				this.idToken,
-				{ ticketId }
+				{ ticketId },
+				this.trackDownload(`claim:${ticketId}`)
 			);
 			this.upsertTicket(res.ticket, 'asc');
 			triggerBlobDownload(res.file.base64, res.file.mimeType, res.file.fileName);
@@ -382,6 +482,7 @@ class PortalStore {
 		} catch (err) {
 			this.notifyApiError(err, 'Gagal mengunduh naskah');
 		} finally {
+			this.downloadProgress = null;
 			this.busyActionKey = null;
 		}
 	}
@@ -431,31 +532,32 @@ class PortalStore {
 		fileHasil: FilePayload;
 	}): Promise<Ticket | undefined> {
 		if (!this.idToken) return undefined;
-		this.busyActionKey = `submitResult:${payload.ticketId}`;
-		try {
-			const res = await callPortalApi<{ ticket: Ticket }>('submitResult', this.idToken, payload);
-			const maks = this.settings?.maksCekPerTiket ?? 3;
+		const before = this.tickets.find((t) => t.idTiket === payload.ticketId);
+		const { result: res, recovered } = await this.runUpload<{ ticket: Ticket }>(
+			`submitResult:${payload.ticketId}`,
+			'submitResult',
+			payload,
+			'Gagal menyimpan hasil Turnitin',
+			() => this.appliedSince(payload.ticketId, before)
+		);
+		const maks = this.settings?.maksCekPerTiket ?? 3;
 
-			// PDF hasil yang baru tersimpan menambah ukuran penyimpanan sebesar ukuran berkasnya;
-			// totalnya diambil ulang dari server setiap kali data dimuat ulang.
-			this.storageBytes += payload.fileHasil.sizeBytes;
-			if (isTicketClosed(res.ticket, maks)) {
-				this.tickets = this.tickets.filter((t) => t.idTiket !== res.ticket.idTiket);
-				this.historyPage = null;
-				this.historyVersion += 1;
-			} else {
-				this.upsertTicket(res.ticket, 'asc');
-			}
-			toast.success(
-				`Hasil disimpan (${res.ticket.status})`,
-				`Skor ${res.ticket.skorSimilarity}% untuk ${payload.ticketId} telah dikirim ke mahasiswa.`
-			);
-			return res.ticket;
-		} catch (err) {
-			this.handleApiError(err, 'Gagal menyimpan hasil Turnitin');
-		} finally {
-			this.busyActionKey = null;
+		// PDF hasil yang baru tersimpan menambah ukuran penyimpanan sebesar ukuran berkasnya;
+		// totalnya diambil ulang dari server setiap kali data dimuat ulang, termasuk saat hasil
+		// unggah ternyata sudah masuk dan datanya dimuat ulang.
+		if (!recovered) this.storageBytes += payload.fileHasil.sizeBytes;
+		if (isTicketClosed(res.ticket, maks)) {
+			this.tickets = this.tickets.filter((t) => t.idTiket !== res.ticket.idTiket);
+			this.historyPage = null;
+			this.historyVersion += 1;
+		} else {
+			this.upsertTicket(res.ticket, 'asc');
 		}
+		toast.success(
+			`Hasil disimpan (${res.ticket.status})`,
+			`Skor ${res.ticket.skorSimilarity}% untuk ${payload.ticketId} telah dikirim ke mahasiswa.`
+		);
+		return res.ticket;
 	}
 
 	async cancelTicket(payload: { ticketId: string; alasan: string }): Promise<Ticket | undefined> {
@@ -548,16 +650,19 @@ class PortalStore {
 		putaran?: number
 	): Promise<FileBlobResponse> {
 		if (!this.idToken) throw new Error('Belum login');
-		this.busyActionKey = `blob:${ticketId}:${fileType}${putaran ? `:r${putaran}` : ''}`;
+		const key = `blob:${ticketId}:${fileType}${putaran ? `:r${putaran}` : ''}`;
+		this.busyActionKey = key;
 		try {
-			return await callPortalApi<FileBlobResponse>('getFileBlob', this.idToken, {
-				ticketId,
-				fileType,
-				...(putaran ? { putaran } : {})
-			});
+			return await callPortalApi<FileBlobResponse>(
+				'getFileBlob',
+				this.idToken,
+				{ ticketId, fileType, ...(putaran ? { putaran } : {}) },
+				this.trackDownload(key)
+			);
 		} catch (err) {
 			this.handleApiError(err, 'Gagal memuat berkas');
 		} finally {
+			this.downloadProgress = null;
 			this.busyActionKey = null;
 		}
 	}

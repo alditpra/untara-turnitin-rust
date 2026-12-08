@@ -443,6 +443,13 @@ button:disabled {
 	opacity: 0.55;
 }
 
+/* Sedang bekerja bukan tidak tersedia: tombol tetap terang dan spinner yang menunjukkan
+   prosesnya, supaya saat menunggu lama tidak terlihat mati. */
+.btn[aria-busy='true'] {
+	opacity: 1;
+	cursor: progress;
+}
+
 .btn :global(svg) {
 	flex-shrink: 0;
 }

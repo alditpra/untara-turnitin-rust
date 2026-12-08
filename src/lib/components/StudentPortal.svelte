@@ -13,11 +13,13 @@
 		Clock,
 		LoaderCircle
 	} from '@lucide/svelte';
+	import { isCancelledError } from '#lib/api/client';
 	import { portal } from '#lib/stores/portal.svelte';
 	import type { Ticket } from '#lib/types';
 	import {
 		buildLppmWhatsappMessage,
 		canReviseTicket,
+		downloadButtonLabel,
 		fileToPayload,
 		formatDateTime,
 		formatRefreshClock,
@@ -123,7 +125,25 @@
 	let newUploadPhase = $state<UploadPhase>('idle');
 	let fixUploadPhase = $state<UploadPhase>('idle');
 	let revUploadPhase = $state<UploadPhase>('idle');
+	// Berkas sudah terbaca dan sedang dikirim: saat ini unggah bisa dibatalkan.
+	let newUploading = $derived(newUploadPhase === 'uploading' || newUploadPhase === 'slow');
+	let fixUploading = $derived(fixUploadPhase === 'uploading' || fixUploadPhase === 'slow');
+	let revUploading = $derived(revUploadPhase === 'uploading' || revUploadPhase === 'slow');
 	let refreshClock = $derived(formatRefreshClock(portal.lastRefreshedAt));
+	let newSubmitRow: HTMLDivElement | undefined = $state();
+	let slowHintEl: HTMLParagraphElement | undefined = $state();
+
+	// Di ponsel, tombol batalkan dan petunjuk koneksi lambat muncul di bawah tombol kirim, yang bisa
+	// tertutup menu bawah. Begitu muncul, gulir seperlunya supaya terlihat penuh.
+	$effect(() => {
+		if (!newUploading) return;
+		const target =
+			newUploadPhase === 'slow' ? slowHintEl : newSubmitRow?.querySelector<HTMLElement>('.btn-cancel');
+		target?.scrollIntoView({
+			block: 'nearest',
+			behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+		});
+	});
 
 	function hasNote(t: Ticket): boolean {
 		return Boolean(t.catatanStaff) && ['Perlu Perbaikan', 'Ditolak', 'Lulus', 'Revisi'].includes(t.status);
@@ -270,7 +290,7 @@
 			}
 		} catch (err) {
 			newUploadPhase = 'idle';
-			submitError = getErrorMessage(err, 'Gagal mengirim pengajuan.');
+			if (!isCancelledError(err)) submitError = getErrorMessage(err, 'Gagal mengirim pengajuan.');
 		}
 	}
 
@@ -322,7 +342,7 @@
 			}
 		} catch (err) {
 			fixUploadPhase = 'idle';
-			fixSubmitErr = getErrorMessage(err, 'Gagal mengirim perbaikan berkas.');
+			if (!isCancelledError(err)) fixSubmitErr = getErrorMessage(err, 'Gagal mengirim perbaikan berkas.');
 		}
 	}
 
@@ -357,29 +377,32 @@
 			}
 		} catch (err) {
 			revUploadPhase = 'idle';
-			revSubmitErr = getErrorMessage(err, 'Gagal mengirim naskah revisi.');
+			if (!isCancelledError(err)) revSubmitErr = getErrorMessage(err, 'Gagal mengirim naskah revisi.');
 		}
 	}
 </script>
 
 {#snippet pdfDownloadBtn(t: Ticket, wideOnMobile: boolean, historyCount: number)}
-	{@const busy = historyCount <= 1 && portal.busyActionKey === `blob:${t.idTiket}:hasil`}
+	{@const key = `blob:${t.idTiket}:hasil`}
+	{@const busy = historyCount <= 1 && portal.busyActionKey === key}
+	{@const loaded = busy && portal.downloadProgress?.key === key ? portal.downloadProgress.loaded : null}
 	<button
 		type="button"
 		class="btn btn-secondary"
 		class:m-wide={wideOnMobile}
 		disabled={busy}
+		aria-busy={busy}
 		onclick={() => handlePdfButtonClick(t)}
 	>
 		{#if busy}
 			<LoaderCircle size={16} class="spin" />
-			Mengunduh…
-			{:else}
-				<Download size={16} />
-				Unduh PDF
-			{/if}
-		</button>
-	{/snippet}
+			{downloadButtonLabel(loaded)}
+		{:else}
+			<Download size={16} />
+			Unduh PDF
+		{/if}
+	</button>
+{/snippet}
 
 {#snippet certificateBtn(t: Ticket)}
 	{@const busy = downloadingCertId === t.idTiket}
@@ -683,22 +706,38 @@
 						<p class="form-error" role="alert">{submitError}</p>
 					{/if}
 
-					<div class="submit-row">
-						<span class="d-only">
-							<button type="button" class="btn btn-secondary btn-lg" disabled={isSubmittingNew || newUploadPhase !== 'idle'} onclick={() => (portal.studentTab = 'dokumen')}>
-								Batal
+					<div class="submit-row" class:is-uploading={newUploading} bind:this={newSubmitRow}>
+						{#if newUploading}
+							<button
+								type="button"
+								class="btn btn-secondary btn-lg btn-cancel"
+								onclick={() => portal.cancelActiveUpload()}
+							>
+								Batalkan unggah
 							</button>
-						</span>
+						{:else}
+							<span class="d-only">
+								<button type="button" class="btn btn-secondary btn-lg" disabled={isSubmittingNew || newUploadPhase !== 'idle'} onclick={() => (portal.studentTab = 'dokumen')}>
+									Batal
+								</button>
+							</span>
+						{/if}
 						<button
 							type="submit"
 							class="btn btn-primary btn-lg btn-block"
 							disabled={queueFull || isSubmittingNew || newUploadPhase !== 'idle' || newBuktiBusy}
+							aria-busy={newUploadPhase !== 'idle'}
 						>
-							{uploadButtonLabel(newUploadPhase, 'Kirim pengajuan')}
+							{#if newUploadPhase !== 'idle'}
+								<LoaderCircle size={18} class="spin" />
+							{/if}
+							{uploadButtonLabel(newUploadPhase, 'Kirim pengajuan', newUploading ? portal.uploadProgress : null)}
 						</button>
 					</div>
 					{#if newUploadPhase === 'slow'}
-						<p class="slow-upload-hint">Menyimpan berkas ke server LPPM, mohon tunggu…</p>
+						<p class="slow-upload-hint" bind:this={slowHintEl}>
+							Pada koneksi lambat, berkas besar bisa memakan beberapa menit. Jangan tutup atau muat ulang halaman ini.
+						</p>
 					{/if}
 				</form>
 			</div>
@@ -784,18 +823,22 @@
 		<button
 			type="button"
 			class="btn btn-secondary"
-			disabled={isSubmittingFix || fixUploadPhase !== 'idle'}
-			onclick={() => (fixSheetOpen = false)}
+			disabled={!fixUploading && (isSubmittingFix || fixUploadPhase !== 'idle')}
+			onclick={() => (fixUploading ? portal.cancelActiveUpload() : (fixSheetOpen = false))}
 		>
-			Batal
+			{fixUploading ? 'Batalkan' : 'Batal'}
 		</button>
 		<button
 			type="submit"
 			form="fix-form"
 			class="btn btn-primary"
 			disabled={isSubmittingFix || fixUploadPhase !== 'idle' || fixBuktiBusy}
+			aria-busy={fixUploadPhase !== 'idle'}
 		>
-			{uploadButtonLabel(fixUploadPhase, 'Kirim perbaikan')}
+			{#if fixUploadPhase !== 'idle'}
+				<LoaderCircle size={16} class="spin" />
+			{/if}
+			{uploadButtonLabel(fixUploadPhase, 'Kirim perbaikan', fixUploading ? portal.uploadProgress : null)}
 		</button>
 	{/snippet}
 </ResponsiveSheet>
@@ -856,18 +899,22 @@
 		<button
 			type="button"
 			class="btn btn-secondary"
-			disabled={isSubmittingRev || revUploadPhase !== 'idle'}
-			onclick={() => (revSheetOpen = false)}
+			disabled={!revUploading && (isSubmittingRev || revUploadPhase !== 'idle')}
+			onclick={() => (revUploading ? portal.cancelActiveUpload() : (revSheetOpen = false))}
 		>
-			Batal
+			{revUploading ? 'Batalkan' : 'Batal'}
 		</button>
 		<button
 			type="submit"
 			form="rev-form"
 			class="btn btn-primary"
 			disabled={isSubmittingRev || revUploadPhase !== 'idle'}
+			aria-busy={revUploadPhase !== 'idle'}
 		>
-			{uploadButtonLabel(revUploadPhase, 'Kirim revisi')}
+			{#if revUploadPhase !== 'idle'}
+				<LoaderCircle size={16} class="spin" />
+			{/if}
+			{uploadButtonLabel(revUploadPhase, 'Kirim revisi', revUploading ? portal.uploadProgress : null)}
 		</button>
 	{/snippet}
 </ResponsiveSheet>
@@ -1108,6 +1155,27 @@
 		flex: 1;
 	}
 
+	/* Saat mengunggah di ponsel: tombol kirim memenuhi satu baris, tombol batalkan di bawahnya,
+	   supaya keduanya tetap lebar dan label persentase tidak terpotong. Keduanya bisa berhenti di
+	   belakang menu bawah, jadi beri jarak untuk pengguliran otomatis. */
+	.submit-row.is-uploading {
+		flex-wrap: wrap;
+	}
+
+	.submit-row.is-uploading .btn-block {
+		flex: 1 1 100%;
+		order: -1;
+	}
+
+	.submit-row.is-uploading .btn-cancel {
+		flex: 1 1 100%;
+		scroll-margin-bottom: calc(var(--tabbar-h) + 12px);
+	}
+
+	.slow-upload-hint {
+		scroll-margin-bottom: calc(var(--tabbar-h) + 12px);
+	}
+
 	@media (min-width: 900px) {
 		.submit-row {
 			justify-content: flex-end;
@@ -1117,6 +1185,26 @@
 			width: auto;
 			flex: 0 0 auto;
 			min-width: 220px;
+		}
+
+		/* Di layar lebar keduanya berdampingan, seperti tombol Batal dan Kirim biasa. */
+		.submit-row.is-uploading {
+			flex-wrap: nowrap;
+		}
+
+		.submit-row.is-uploading .btn-block {
+			order: 0;
+			width: auto;
+			flex: 0 0 auto;
+		}
+
+		.submit-row.is-uploading .btn-cancel {
+			flex: 0 0 auto;
+			scroll-margin-bottom: 0;
+		}
+
+		.slow-upload-hint {
+			scroll-margin-bottom: 0;
 		}
 	}
 

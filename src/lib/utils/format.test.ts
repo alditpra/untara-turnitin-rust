@@ -3,6 +3,7 @@ import {
 	buildLppmWhatsappMessage,
 	buildTicketWhatsappMessage,
 	canReviseTicket,
+	downloadButtonLabel,
 	formatFileSize,
 	formatTotalSize,
 	getErrorMessage,
@@ -212,9 +213,23 @@ describe('format and validation utilities', () => {
 		expect(isTechnicalErrorCode('VALIDATION_ERROR')).toBe(false);
 		expect(getErrorMessage(err)).toBe('Server error');
 		expect(getErrorMessage(null, 'Fallback')).toBe('Fallback');
+		// Tanpa kemajuan (mode demo): label seperti sebelumnya.
 		expect(uploadButtonLabel('reading', 'Kirim')).toBe('Membaca berkas…');
 		expect(uploadButtonLabel('uploading', 'Kirim')).toBe('Mengunggah berkas…');
-		expect(uploadButtonLabel('slow', 'Kirim')).toBe('Menyimpan ke Server LPPM…');
+		expect(uploadButtonLabel('slow', 'Kirim')).toBe('Menyimpan ke server…');
 		expect(uploadButtonLabel('idle', 'Kirim')).toBe('Kirim');
+		// Dengan kemajuan: persentase menunjukkan bahwa prosesnya masih berjalan.
+		expect(uploadButtonLabel('uploading', 'Kirim', 0.42)).toBe('Mengunggah… 42%');
+		expect(uploadButtonLabel('slow', 'Kirim', 0.4249)).toBe('Mengunggah… 42%');
+		expect(uploadButtonLabel('uploading', 'Kirim', 0)).toBe('Mengunggah… 0%');
+		expect(uploadButtonLabel('uploading', 'Kirim', 1)).toBe('Menyimpan ke server…');
+		expect(uploadButtonLabel('slow', 'Kirim', 1)).toBe('Menyimpan ke server…');
+		expect(uploadButtonLabel('idle', 'Kirim', 0.5)).toBe('Kirim');
+
+		// Unduhan cepat tidak berkedip angka; unduhan besar menampilkan data yang sudah diterima.
+		expect(downloadButtonLabel(null)).toBe('Mengunduh…');
+		expect(downloadButtonLabel(0)).toBe('Mengunduh…');
+		expect(downloadButtonLabel(200 * 1024)).toBe('Mengunduh…');
+		expect(downloadButtonLabel(4.1 * 1024 * 1024)).toBe('Mengunduh… 4,1 MB');
 	});
 });

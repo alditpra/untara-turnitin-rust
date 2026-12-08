@@ -15,6 +15,7 @@ Aplikasi web layanan pengecekan similarity **Turnitin**: frontend **SvelteKit (S
 ### Portal Mahasiswa
 - **Login Akun Google** (Google Identity Services) dan pengisian profil 1 kali (NIM, Nama Lengkap, Program Studi, No. WhatsApp) — mendukung edit profil & WhatsApp kapan saja.
 - **Pengajuan Cek Baru:** Unggah naskah (`.docx`, maks 10 MB) dan bukti pembayaran (`.jpg` / `.jpeg` / `.png`, maks 10 MB; dikompres otomatis di browser sebelum dikirim).
+- **Unggah & Unduh di Koneksi Lambat:** Tombol kirim menampilkan persentase unggah dan bisa dibatalkan (berkas tetap terpilih). Bila jawaban server tidak terdengar, portal memeriksa dulu apakah datanya sudah masuk sebelum melaporkan gagal, sehingga mencoba lagi tidak membuat tiket ganda. Tombol unduh menampilkan jumlah data yang sudah diterima; unduhan boleh berapa lama pun selama datanya masih mengalir.
 - **1 Tiket = 1 Pembayaran:**
   - Jika berkas salah/buram (`Perlu Perbaikan`), mahasiswa mengganti file yang diminta saja tanpa membayar ulang.
   - Jika skor melebihi batas kelulusan (`Revisi`), mahasiswa dapat mengirim naskah revisi pada tiket yang sama hingga **3x total pengecekan** (`1x` awal + `2x` revisi, dapat diatur lewat `maksCekPerTiket`) tanpa membayar ulang.
