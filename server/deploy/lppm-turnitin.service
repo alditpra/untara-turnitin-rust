@@ -40,13 +40,13 @@ Restart=on-failure
 RestartSec=3
 
 # Batas terakhir pemakaian memori layanan (termasuk semua thread-nya). Diukur dengan biner
-# release (RSS): ±13 MiB saat senggang; ±27 MiB per unggahan terbesar yang sedang diproses
-# (PDF hasil 10 MiB), sampai ±36 MiB bila beberapa unggahan datang bersamaan; dan ±32 MiB per
-# permintaan sampah berukuran maksimal (16 MiB) yang dikirim tanpa login. Jadi sekitar 13
-# permintaan berukuran maksimal yang diproses bersamaan masih aman. Di atas batas ini layanan
-# dihentikan paksa lalu dijalankan lagi karena Restart=on-failure (±3 detik), sehingga layanan
-# lain di VPS tidak ikut kehabisan memori. Unggahan mahasiswa (paling besar 2 MB) jauh lebih
-# kecil dari itu. Bila VPS ber-RAM besar dan batas ini tercapai saat jam sibuk, naikkan nilainya.
+# release (RSS puncak): ±14 MiB saat senggang; ±51 MiB selama satu pengajuan terbesar diproses
+# sampai berkasnya tersimpan (naskah 10 MiB + surat lampiran PDF 5 MiB), sampai ±151 MiB bila
+# tiga pengajuan seperti itu datang bersamaan; dan ±38 MiB per permintaan sampah berukuran
+# maksimal (24 MiB) yang dikirim tanpa login. Jadi sekitar sepuluh pengajuan terbesar yang
+# diproses bersamaan masih aman. Di atas batas ini layanan dihentikan paksa lalu dijalankan lagi
+# karena Restart=on-failure (±3 detik), sehingga layanan lain di VPS tidak ikut kehabisan memori.
+# Bila VPS ber-RAM besar dan batas ini tercapai saat jam sibuk, naikkan nilainya.
 MemoryMax=512M
 
 # Pembatasan akses: layanan ini hanya perlu membaca binernya serta menulis ke folder datanya

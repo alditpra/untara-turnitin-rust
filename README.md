@@ -14,7 +14,7 @@ Aplikasi web layanan pengecekan similarity **Turnitin**: frontend **SvelteKit (S
 
 ### Portal Mahasiswa
 - **Login Akun Google** (Google Identity Services) dan pengisian profil 1 kali (NIM, Nama Lengkap, Program Studi, No. WhatsApp) — mendukung edit profil & WhatsApp kapan saja.
-- **Pengajuan Cek Baru:** Unggah naskah (`.docx`, maks 10 MB) dan bukti pembayaran (`.jpg` / `.jpeg` / `.png`, maks 10 MB; dikompres otomatis di browser sebelum dikirim).
+- **Pengajuan Cek Baru:** Unggah naskah (`.docx`, maks 10 MB) dan surat lampiran berupa gambar (`.jpg` / `.jpeg` / `.png`, maks 10 MB; dikompres otomatis di browser sebelum dikirim) atau `.pdf` (maks 5 MB).
 - **Unggah & Unduh di Koneksi Lambat:** Tombol kirim menampilkan persentase unggah dan bisa dibatalkan (berkas tetap terpilih). Bila jawaban server tidak terdengar, portal memeriksa dulu apakah datanya sudah masuk sebelum melaporkan gagal, sehingga mencoba lagi tidak membuat tiket ganda. Tombol unduh menampilkan jumlah data yang sudah diterima; unduhan boleh berapa lama pun selama datanya masih mengalir.
 - **1 Tiket = 1 Pembayaran:**
   - Jika berkas salah/buram (`Perlu Perbaikan`), mahasiswa mengganti file yang diminta saja tanpa membayar ulang.
@@ -24,9 +24,9 @@ Aplikasi web layanan pengecekan similarity **Turnitin**: frontend **SvelteKit (S
 
 ### Dashboard Admin LPPM
 - **Antrean FIFO & Soft Lock Multi-Admin:** Saat admin mengunduh naskah, tiket otomatis terkunci (`Diproses` oleh nama admin) agar tidak dicek ganda oleh admin lain, dengan opsi `Lepas kunci`.
-- **Verifikasi Bukti Pembayaran:** Pratinjau langsung gambar bukti transfer tanpa keluar halaman.
-- **Aksi Lengkap:** Minta perbaikan berkas (`Naskah`, `Bukti Bayar`, atau `Keduanya`), input nilai similarity (`0–100%`) + unggah PDF hasil Turnitin (maks 10 MB), tolak permanen, atau hapus tiket beserta seluruh berkasnya dari server (untuk tiket salah unggah atau mahasiswa yang sudah lulus; nomor tiket yang sudah dipakai tidak pernah dipakai ulang).
-- **Riwayat Arsip & Pesan WhatsApp Otomatis:** Pencarian riwayat berhalaman berdasarkan NIM/nama/email/ID tiket/status/prodi, dengan filter periode tanggal selesai (Hari ini, 7/30 hari terakhir, Bulan ini, Bulan lalu, atau rentang kustom). Di ponsel kotak cari menempati satu baris, di bawahnya tombol "Filter" (lembar berisi status, prodi, periode, dan "Hapus filter"; berlaku setelah "Terapkan") dan "Hapus semua"; di desktop kontrolnya terbaris dan kedua aksi "Hapus…" ada di satu menu "⋮". Kartu ringkasan "Ukuran berkas" menampilkan total ukuran seluruh berkas yang tersimpan di server (naskah, bukti pembayaran, dan PDF hasil). Setelah sebuah periode dipilih, "Hapus semua" menghapus seluruh riwayat yang cocok dengan filter itu sekaligus beserta berkasnya — jumlah tiket dan ukuran berkasnya ditampilkan lebih dulu, dan tiket yang masih di antrean tidak terpengaruh — misalnya untuk mengosongkan data angkatan yang sudah lulus. Template pesan WhatsApp dua arah siap kirim lengkap dengan pengingat email login mahasiswa.
+- **Verifikasi Surat Lampiran:** Pratinjau langsung gambar maupun PDF (halaman demi halaman) tanpa keluar halaman.
+- **Aksi Lengkap:** Minta perbaikan berkas (`Naskah`, `Surat Lampiran`, atau `Keduanya`), input nilai similarity (`0–100%`) + unggah PDF hasil Turnitin (maks 10 MB), tolak permanen, atau hapus tiket beserta seluruh berkasnya dari server (untuk tiket salah unggah atau mahasiswa yang sudah lulus; nomor tiket yang sudah dipakai tidak pernah dipakai ulang).
+- **Riwayat Arsip & Pesan WhatsApp Otomatis:** Pencarian riwayat berhalaman berdasarkan NIM/nama/email/ID tiket/status/prodi, dengan filter periode tanggal selesai (Hari ini, 7/30 hari terakhir, Bulan ini, Bulan lalu, atau rentang kustom). Di ponsel kotak cari menempati satu baris, di bawahnya tombol "Filter" (lembar berisi status, prodi, periode, dan "Hapus filter"; berlaku setelah "Terapkan") dan "Hapus semua"; di desktop kontrolnya terbaris dan kedua aksi "Hapus…" ada di satu menu "⋮". Kartu ringkasan "Ukuran berkas" menampilkan total ukuran seluruh berkas yang tersimpan di server (naskah, surat lampiran, dan PDF hasil). Setelah sebuah periode dipilih, "Hapus semua" menghapus seluruh riwayat yang cocok dengan filter itu sekaligus beserta berkasnya — jumlah tiket dan ukuran berkasnya ditampilkan lebih dulu, dan tiket yang masih di antrean tidak terpengaruh — misalnya untuk mengosongkan data angkatan yang sudah lulus. Template pesan WhatsApp dua arah siap kirim lengkap dengan pengingat email login mahasiswa.
 
 ---
 
@@ -36,7 +36,7 @@ Aplikasi web layanan pengecekan similarity **Turnitin**: frontend **SvelteKit (S
 | Jenis Berkas | Format | Batas Maksimal | Keterangan |
 | --- | --- | --- | --- |
 | File Naskah (awal, perbaikan, revisi) | `.docx` | **10 MB** | Disarankan tanpa cover & daftar pustaka |
-| Bukti Pembayaran | `.jpg`, `.jpeg`, `.png` | **10 MB** (berkas asli) | Otomatis diperkecil di browser hingga ≤ 600 KB agar cepat diunggah |
+| Surat Lampiran | `.jpg`, `.jpeg`, `.png`, `.pdf` | Gambar **10 MB** (berkas asli), PDF **5 MB** | Gambar otomatis diperkecil di browser hingga ≤ 600 KB agar cepat diunggah |
 | PDF Hasil Turnitin (Admin) | `.pdf` | **10 MB** | Diunggah admin setelah pengecekan selesai |
 
 ### Status Tiket
@@ -201,10 +201,11 @@ Ganti biner `/usr/local/bin/lppm-turnitin` dengan hasil build baru, lalu `system
 │   │   ├── api/             # HTTP client API + mockBackend untuk Mode Demo
 │   │   ├── components/      # Komponen UI (StudentPortal, StaffDashboard, sheets, toaster)
 │   │   ├── stores/          # State reaktif Svelte 5 (portal, toast, theme)
-│   │   ├── utils/           # Formatter, aturan upload, template WA, kompresi gambar, periode riwayat
+│   │   ├── utils/           # Formatter, aturan upload, template WA, kompresi gambar, pratinjau PDF, periode riwayat
 │   │   └── types.ts         # Definisi tipe TypeScript
 │   └── routes/              # Halaman utama SPA
-├── static/                  # Aset statis
+├── scripts/                 # Skrip bantu build (aset pendukung pdf.js ke static/pdfjs)
+├── static/                  # Aset statis (termasuk static/pdfjs/ hasil skrip; diabaikan git)
 ├── .env.example             # Template environment variable frontend
 └── vite.config.ts           # Konfigurasi Vite + SvelteKit adapter-static
 ```

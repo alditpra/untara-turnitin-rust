@@ -10,10 +10,11 @@
 		allowedExts,
 		maxBytes,
 		rawMaxBytes,
+		pdfMaxBytes,
 		autoResizeImage = false,
 		file = $bindable<File | null>(null),
 		busy = $bindable(false),
-		showImagePreview = false,
+		showPreview = false,
 		required = true,
 		errorText = $bindable<string | null>(null)
 	}: {
@@ -23,10 +24,11 @@
 		allowedExts: readonly string[];
 		maxBytes: number;
 		rawMaxBytes?: number;
+		pdfMaxBytes?: number;
 		autoResizeImage?: boolean;
 		file: File | null;
 		busy?: boolean;
-		showImagePreview?: boolean;
+		showPreview?: boolean;
 		required?: boolean;
 		errorText?: string | null;
 	} = $props();
@@ -35,15 +37,23 @@
 	let isDragOver = $state(false);
 	let compressedFromBytes = $state<number | null>(null);
 	let previewUrl = $state<string | null>(null);
+	let pdfThumb = $state<string | null>(null);
 	let pickSeq = 0;
 
 	let fileExt = $derived(file ? getFileExtension(file.name).toUpperCase() : '');
 
 	function isImageFile(candidate: File): boolean {
+		// Ekstensi menang atas jenis MIME: berkas PDF yang dilaporkan browser sebagai gambar tetap
+		// PDF.
+		if (isPdfFile(candidate)) return false;
 		return (
 			candidate.type.startsWith('image/') ||
 			['jpg', 'jpeg', 'png'].includes(getFileExtension(candidate.name))
 		);
+	}
+
+	function isPdfFile(candidate: File): boolean {
+		return getFileExtension(candidate.name) === 'pdf';
 	}
 
 	$effect(() => {
@@ -51,7 +61,7 @@
 	});
 
 	$effect(() => {
-		if (file && showImagePreview && isImageFile(file)) {
+		if (file && showPreview && isImageFile(file)) {
 			const url = URL.createObjectURL(file);
 			previewUrl = url;
 			return () => URL.revokeObjectURL(url);
@@ -60,11 +70,42 @@
 		}
 	});
 
+	// Thumbnail PDF: halaman pertama digambar setelah pustaka PDF selesai dimuat. Sementara itu
+	// (dan bila gagal, misalnya PDF rusak) ikon biasa tetap dipakai, dan unggah tidak ditunda.
+	$effect(() => {
+		pdfThumb = null;
+		if (!file || !showPreview || !isPdfFile(file)) return;
+		const current = file;
+		let cancelled = false;
+		void (async () => {
+			try {
+				const pdfPreview = await import('#lib/utils/pdfPreview');
+				if (cancelled) return;
+				const doc = await pdfPreview.openPdf(await current.arrayBuffer());
+				try {
+					if (cancelled) return;
+					const thumbnail = await pdfPreview.pdfThumbnail(doc, 52);
+					if (!cancelled) pdfThumb = thumbnail;
+				} finally {
+					pdfPreview.closePdf(doc);
+				}
+			} catch {
+				// Pratinjau gagal (PDF rusak atau pustaka tidak termuat): ikon tetap dipakai,
+				// berkasnya sendiri sudah sah.
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	});
+
 	async function assignFile(candidate: File | null) {
 		if (!candidate) return;
 		const seq = ++pickSeq;
-		const initialLimit = autoResizeImage ? (rawMaxBytes ?? maxBytes) : maxBytes;
-		const preErr = validateUploadFile(candidate, allowedExts, initialLimit, label);
+		// Gambar boleh lebih besar dari batas karena akan diperkecil; batas PDF tidak berubah.
+		const resizeable = autoResizeImage && isImageFile(candidate);
+		const initialLimit = resizeable ? (rawMaxBytes ?? maxBytes) : maxBytes;
+		const preErr = validateUploadFile(candidate, allowedExts, initialLimit, label, pdfMaxBytes);
 		if (preErr) {
 			errorText = preErr;
 			compressedFromBytes = null;
@@ -75,7 +116,7 @@
 		let finalFile = candidate;
 		let origSize: number | null = null;
 
-		if (autoResizeImage && isImageFile(candidate) && candidate.size > maxBytes) {
+		if (resizeable && candidate.size > maxBytes) {
 			busy = true;
 			errorText = null;
 			try {
@@ -93,7 +134,7 @@
 		}
 
 		if (seq !== pickSeq) return;
-		const finalErr = validateUploadFile(finalFile, allowedExts, maxBytes, label);
+		const finalErr = validateUploadFile(finalFile, allowedExts, maxBytes, label, pdfMaxBytes);
 		if (finalErr) {
 			errorText = finalErr;
 			compressedFromBytes = null;
@@ -178,6 +219,8 @@
 		<div class="file" class:is-busy={busy} aria-busy={busy}>
 			{#if previewUrl}
 				<img src={previewUrl} alt="Pratinjau {file.name}" class="thumb" />
+			{:else if pdfThumb}
+				<img src={pdfThumb} alt="Pratinjau halaman pertama {file.name}" class="thumb thumb-pdf" />
 			{:else}
 				<span class="file-icon" aria-hidden="true">
 					{#if isImageFile(file)}
@@ -355,6 +398,15 @@
 		object-fit: cover;
 		flex-shrink: 0;
 		background-color: var(--bg-subtle);
+	}
+
+	/* Halaman PDF utuh (tidak dipotong) di kotak setinggi thumbnail gambar, dengan warna kertas. */
+	.thumb-pdf {
+		width: auto;
+		object-fit: contain;
+		padding: 2px;
+		background-color: #fff;
+		border: 1px solid var(--line);
 	}
 
 	.file-icon {

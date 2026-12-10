@@ -237,7 +237,7 @@
 			return;
 		}
 		if (newBuktiBusy) {
-			submitError = 'Tunggu proses kompresi gambar bukti pembayaran selesai.';
+			submitError = 'Tunggu proses kompresi gambar surat lampiran selesai.';
 			return;
 		}
 
@@ -251,13 +251,13 @@
 			hasMissing = true;
 		}
 		if (!newBukti) {
-			newBuktiErr = 'Bukti pembayaran wajib diunggah.';
+			newBuktiErr = 'Surat lampiran wajib diunggah.';
 			hasMissing = true;
 		}
 		if (hasMissing) return;
 
 		if (!agreementChecked) {
-			submitError = 'Centang pernyataan kesesuaian naskah dan keabsahan bukti bayar.';
+			submitError = 'Centang pernyataan kesesuaian naskah dan keabsahan surat lampiran.';
 			return;
 		}
 
@@ -304,7 +304,7 @@
 		const needBukti = target === 'Bukti_Bayar' || target === 'Keduanya';
 
 		if (needBukti && fixBuktiBusy) {
-			fixSubmitErr = 'Tunggu proses kompresi gambar bukti pembayaran selesai.';
+			fixSubmitErr = 'Tunggu proses kompresi gambar surat lampiran selesai.';
 			return;
 		}
 
@@ -314,7 +314,7 @@
 			hasMissing = true;
 		}
 		if (needBukti && !fixBukti) {
-			fixBuktiErr = 'Unggah bukti pembayaran pengganti.';
+			fixBuktiErr = 'Unggah surat lampiran pengganti.';
 			hasMissing = true;
 		}
 		if (hasMissing) return;
@@ -674,14 +674,15 @@
 							bind:errorText={newNaskahErr}
 						/>
 						<FileDropzone
-							label="Bukti pembayaran"
+							label="Surat lampiran"
 							helper={UPLOAD_RULES.buktiBayar.helper}
 							accept={UPLOAD_RULES.buktiBayar.accept}
 							allowedExts={UPLOAD_RULES.buktiBayar.exts}
 							maxBytes={UPLOAD_RULES.buktiBayar.maxBytes}
 							rawMaxBytes={UPLOAD_RULES.buktiBayar.rawMaxBytes}
+							pdfMaxBytes={UPLOAD_RULES.buktiBayar.pdfMaxBytes}
 							autoResizeImage={true}
-							showImagePreview={true}
+							showPreview={true}
 							bind:file={newBukti}
 							bind:busy={newBuktiBusy}
 							bind:errorText={newBuktiErr}
@@ -691,7 +692,7 @@
 					<label class="check">
 						<input type="checkbox" bind:checked={agreementChecked} />
 						<span>
-							Naskah bebas cover &amp; daftar pustaka, dan bukti pembayaran sah serta belum pernah dipakai.
+							Naskah bebas cover &amp; daftar pustaka, dan surat lampiran sah serta belum pernah dipakai.
 						</span>
 					</label>
 
@@ -788,18 +789,19 @@
 			{#if activeFixTicket.targetPerbaikan === 'Naskah'}
 				<div class="safe">
 					<Lock size={15} />
-					<span>Bukti pembayaran sudah tersimpan</span>
+					<span>Surat lampiran sudah tersimpan</span>
 				</div>
 			{:else}
 				<FileDropzone
-					label="Bukti pembayaran"
+					label="Surat lampiran"
 					helper={UPLOAD_RULES.buktiBayar.helper}
 					accept={UPLOAD_RULES.buktiBayar.accept}
 					allowedExts={UPLOAD_RULES.buktiBayar.exts}
 					maxBytes={UPLOAD_RULES.buktiBayar.maxBytes}
 					rawMaxBytes={UPLOAD_RULES.buktiBayar.rawMaxBytes}
+					pdfMaxBytes={UPLOAD_RULES.buktiBayar.pdfMaxBytes}
 					autoResizeImage={true}
-					showImagePreview={true}
+					showPreview={true}
 					bind:file={fixBukti}
 					bind:busy={fixBuktiBusy}
 					bind:errorText={fixBuktiErr}
@@ -869,7 +871,7 @@
 
 			<div class="safe">
 				<Lock size={15} />
-				<span>Bukti pembayaran sudah tersimpan</span>
+				<span>Surat lampiran sudah tersimpan</span>
 			</div>
 
 			<FileDropzone

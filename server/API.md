@@ -36,7 +36,8 @@ body → `action` → token → pembatasan domain → aksi.
 = `''`; `Number(null)` = `0`; `parseInt('20abc')` = `20`. Body yang bukan objek (`"abc"`, `[]`)
 berarti semua field kosong → `BAD_REQUEST`; body `null` → `INTERNAL_ERROR`.
 
-**Batas body** 16 MiB (PDF hasil 10 MiB menjadi ±13,3 MiB sebagai base64). Lebih dari itu
+**Batas body** 24 MiB (naskah 10 MiB + surat lampiran PDF 5 MiB menjadi ±20 MiB sebagai
+base64). Lebih dari itu
 ditolak di batas transport — HTTP 413 dari Caddy atau server, di luar kontrak `ok/error` —
 sedangkan unggahan yang sedikit melebihi batas ukurannya masih mendapat pesan `VALIDATION_ERROR`
 yang jelas. Jumlah nilai JSON di dalam body juga dibatasi 1.000 (`MAX_JSON_VALUES`; frontend
@@ -87,7 +88,7 @@ Bentuknya bergantung peran:
 | `onboarding` | belum punya profil | `user`, `profile: null`, `settings`, `tickets: []` |
 
 `storageBytes` = total ukuran semua berkas di registri (tabel `files`), dalam byte: naskah,
-bukti pembayaran, dan PDF hasil milik tiket yang masih di antrean maupun yang sudah selesai.
+surat lampiran, dan PDF hasil milik tiket yang masih di antrean maupun yang sudah selesai.
 Kartu ringkasan "Ukuran berkas" frontend memakai angka ini. Ini menurut registri, bukan ukuran
 folder di disk — berkas yang gagal dihapus dari disk (§9) tidak terhitung. Setelah `deleteTicket`
 dan `deleteHistory` frontend hanya mengurangi `deletedBytes`/`bytes` dari angka ini, dan setelah
@@ -96,8 +97,12 @@ bootstrap berikutnya.
 
 ## 4. Berkas
 
-- Naskah: `.docx`, maks 10 MB. Bukti pembayaran: `.jpg`/`.jpeg`/`.png`, maks 600 KB. PDF hasil:
+- Naskah: `.docx`, maks 10 MB. Surat lampiran: gambar `.jpg`/`.jpeg`/`.png` maks 600 KB
+  (diperkecil di browser), atau `.pdf` maks 5 MB (tidak diperkecil di browser). PDF hasil:
   `.pdf`, maks 10 MB.
+- Nama field dan nilainya tetap memakai `bukti…` (`buktiBayar`, `fileBuktiBayarId`,
+  `Bukti_Bayar`, `fileType: "bukti"`, folder `03_Bukti_Pembayaran`) agar data yang sudah
+  tersimpan tetap terbaca; di pesan kepada pengguna berkas ini disebut "surat lampiran".
 - Ukuran dihitung dari panjang base64 (`ceil(len × 3 / 4)`) dengan toleransi 1 KiB; `sizeBytes`
   dari klien diabaikan. Awalan `data:…;base64,` boleh ada dan dibuang.
 - `mimeType` dari klien **diabaikan**. Yang disimpan dan dikirim balik ditetapkan dari ekstensi
@@ -144,7 +149,7 @@ Status: `Menunggu` → (`Diproses`) → `Lulus` | `Revisi` | `Perlu Perbaikan` |
   waktuSelesai, noWhatsapp`. `skorSimilarity` = `null` sampai ada cek pertama.
 
 **Menghapus tiket.** `deleteTicket` menghapus tiket beserta seluruh berkasnya secara permanen:
-naskah, bukti, dan PDF hasil yang sekarang, ditambah berkas tiap putaran cek di `riwayatCek`.
+naskah, surat lampiran, dan PDF hasil yang sekarang, ditambah berkas tiap putaran cek di `riwayatCek`.
 Baris tiket dan baris berkasnya dihapus dalam satu transaksi; berkasnya dihapus dari disk
 setelah commit (§9). `deletedFiles` = jumlah berkas yang dihapus dan `deletedBytes` = ukuran
 totalnya dalam byte (pengertian yang sama dengan `bytes` pada `deleteHistory`). Tiket hilang dari
@@ -152,7 +157,7 @@ antrean, riwayat, dan daftar mahasiswa; `getFileBlob` untuk tiket itu → `NOT_F
 email notifikasi, jadi tiket aktif yang dihapus hilang diam-diam dari sisi mahasiswa.
 
 **Umur berkas.** Berkas yang diganti lewat `submitFix` dihapus begitu tidak dirujuk tiket mana
-pun: bukti lama selalu, sedangkan naskah lama tetap disimpan bila ada putaran cek yang memakainya
+pun: surat lampiran lama selalu, sedangkan naskah lama tetap disimpan bila ada putaran cek yang memakainya
 (karena masih bisa diunduh per `putaran`). `submitRevision` tidak pernah menghapus naskah lama:
 putaran sebelumnya selalu memakainya.
 
@@ -240,6 +245,10 @@ dengan nama field di JSON itu. Mengubahnya dari VPS:
 | `daftarAlasanPerbaikanBayar` | 3 alasan | daftar pilihan |
 | `daftarAlasanTolakPermanen` | 3 alasan | daftar pilihan |
 
+Nilai default ditulis ke database saat pertama kali layanan dijalankan (`INSERT OR IGNORE`), jadi
+mengubah default di kode tidak mengubah nilai yang sudah tersimpan: database yang sudah ada
+diperbarui lewat `setting set`.
+
 Kunci daftar berisi JSON array, atau teks yang dipisah baris/koma/titik koma. Nilai angka yang
 tidak terbaca atau `0` diabaikan dan diganti defaultnya saat dibaca, dan nomor WhatsApp yang
 tidak sah (`^08\d{7,13}$` setelah normalisasi) diabaikan portal — karena itu CLI `setting set`
@@ -264,7 +273,7 @@ Perilaku berikut disengaja (frontend dan tes mengandalkannya) meski beberapa ter
 | Perintah tanpa `DATA_DIR` yang diketahui menolak jalan, tidak membuat database | `without_a_known_data_dir_nothing_is_created_silently` |
 | Database di folder `data` pada folder kerja tidak dipakai tanpa `DATA_DIR` (bisa milik aplikasi lain) | `a_database_in_the_working_directory_is_not_used_without_data_dir` |
 | Berkas layanan yang ada tetapi tidak memuat `DATA_DIR` tidak digantikan `.env` di folder kerja | `a_service_env_file_without_data_dir_is_not_replaced_by_a_dotenv`, `a_malformed_env_file_is_reported_without_printing_its_lines` |
-| Body di atas 16 MiB ditolak di batas transport (HTTP 413, di luar kontrak `ok/error`); unggahan sah terbesar masih lolos, dan unggahan yang sedikit kelewat ukuran tetap mendapat pesan `VALIDATION_ERROR` | `body_over_limit_is_rejected`, `largest_legit_upload_fits_the_body_limit` |
+| Body di atas 24 MiB ditolak di batas transport (HTTP 413, di luar kontrak `ok/error`); unggahan sah terbesar masih lolos, dan unggahan yang sedikit kelewat ukuran tetap mendapat pesan `VALIDATION_ERROR` | `body_over_limit_is_rejected`, `largest_legit_upload_fits_the_body_limit`, `largest_legit_naskah_fits_the_body_limit`, `largest_legit_pengajuan_fits_the_body_limit` |
 | Body dengan lebih dari 1.000 nilai JSON ditolak sebelum token diperiksa | `body_with_too_many_json_values_is_rejected` |
 | `mimeType` dari klien diabaikan; yang dicatat berasal dari ekstensi | `mime_type_comes_from_the_extension_not_the_client` |
 | Teks lebih panjang dari batasnya atau memuat karakter kontrol ditolak server (Mode Demo tidak memeriksanya) | `text_fields_are_limited_in_length_and_reject_control_characters` |
@@ -274,11 +283,11 @@ Perilaku berikut disengaja (frontend dan tes mengandalkannya) meski beberapa ter
 | Tiket yang sama waktu selesainya tetap urut masuk di riwayat, dan halaman-halaman tidak tumpang tindih | `history_pages_do_not_overlap_and_ties_keep_insertion_order` |
 | Kata kunci `search` yang memuat U+001F menghasilkan riwayat kosong, bukan semua tiket | `history_search_with_the_column_separator_matches_nothing` |
 | Antrean staf berisi semua tiket yang belum selesai (termasuk `Perlu Perbaikan` dan `Revisi` yang masih punya kuota); `storageBytes` juga menjumlah berkas tiket yang sudah selesai, dan turun tepat sebesar `deletedBytes`/`bytes` setelah penghapusan | `staff_queue_is_oldest_first_and_student_list_newest_first`, `staff_bootstrap_lists_only_open_tickets_and_sums_every_file`, `deletes_a_ticket_with_its_files_and_never_reuses_its_number`, `previews_and_bulk_deletes_history_by_period_filter` |
-| `deleteTicket` menghapus tiket beserta seluruh berkasnya (naskah, bukti, PDF hasil, dan berkas tiap putaran) untuk status apa pun, tanpa email; nomor tiket yang sudah pernah dipakai tidak dikeluarkan lagi | `deletes_a_ticket_with_its_files_and_never_reuses_its_number`, `delete_ticket_works_for_every_status`, `deleting_a_ticket_spares_files_still_used_by_another_ticket` |
+| `deleteTicket` menghapus tiket beserta seluruh berkasnya (naskah, surat lampiran, PDF hasil, dan berkas tiap putaran) untuk status apa pun, tanpa email; nomor tiket yang sudah pernah dipakai tidak dikeluarkan lagi | `deletes_a_ticket_with_its_files_and_never_reuses_its_number`, `delete_ticket_works_for_every_status`, `deleting_a_ticket_spares_files_still_used_by_another_ticket` |
 | `previewDeleteHistory`/`deleteHistory` mengikuti semua saringan `getHistory` (periode, status, prodi, kata kunci) dan hanya menyentuh tiket yang sudah selesai; nomor tiketnya tidak dipakai ulang; kata kunci dengan U+001F menghasilkan nol | `previews_and_bulk_deletes_history_by_period_filter`, `bulk_delete_only_takes_tickets_matching_every_filter`, `bulk_delete_search_with_the_column_separator_matches_nothing` |
 | Hapus massal tidak menghapus berkas yang masih dipakai tiket lain — lewat kolomnya maupun lewat putaran ceknya, baik tiket antrean maupun riwayat di luar saringan — dan tetap menghapus berkas bersama dua tiket yang dihapus bersama | `bulk_delete_spares_files_still_used_by_other_tickets`, `bulk_delete_queries_follow_the_filter_and_spare_files_of_other_tickets` |
 | Hapus massal lebih dari 10.000 tiket ditolak, pada pratinjau maupun penghapusan; tepat 10.000 masih boleh | `bulk_delete_history_refuses_more_than_ten_thousand_tickets_at_once` |
-| `submitFix` menghapus bukti lama, tetapi menyimpan naskah lama yang masih dipakai suatu putaran cek | `submit_fix_keeps_the_naskah_that_a_check_round_still_points_to`, `submit_fix_for_both_files_uses_fix_suffix_and_replaces_files` |
+| `submitFix` menghapus surat lampiran lama, tetapi menyimpan naskah lama yang masih dipakai suatu putaran cek | `submit_fix_keeps_the_naskah_that_a_check_round_still_points_to`, `submit_fix_for_both_files_uses_fix_suffix_and_replaces_files` |
 | Nama aksi yang tidak dikenal diulang maksimal 64 karakter + `…` | `app_errors_are_http_200_with_code_and_message` |
 | Saat Google tidak terjangkau, kunci JWKS terakhir yang berhasil diambil masih dipakai (maks. 24 jam); percobaan yang gagal tidak diulang dalam 60 detik | `unreachable_jwks_falls_back_to_the_last_fetched_keys`, `keys_older_than_the_stale_limit_are_not_used`, `failed_refetches_are_not_repeated_within_the_cooldown` |
 | `setting set` menolak angka di luar rentangnya dan tidak menyimpannya | `setting_commands_reject_numbers_outside_their_range` |
@@ -303,7 +312,7 @@ ulang. Email pengguna selalu di-lowercase.
 
 **Memori per permintaan.** Body dibaca dan disimpan di memori sebelum token diperiksa, jadi
 siapa pun bisa memintanya tanpa login. Karena itu ada tiga batas yang bekerja berurutan:
-ukuran body 16 MiB (Caddy dan server); jumlah nilai JSON 1.000 — tanpa itu, body berisi jutaan
+ukuran body 24 MiB (Caddy dan server); jumlah nilai JSON 1.000 — tanpa itu, body berisi jutaan
 angka kecil menjadi pohon JSON ±32 kali lebih besar dari body-nya (diukur: 32 MiB → 1,07 GiB);
 dan `MemoryMax=512M` pada unit systemd sebagai pembatas terakhir. Buffer body dilepas begitu
 selesai dibaca dan unggahan diambil kepemilikannya tanpa disalin, sehingga unggahan terbesar
@@ -474,7 +483,7 @@ Verifikasi terakhir (2026-12-06), semuanya bersih: `cargo fmt --check`,
 dan berkas deploy juga dicoba langsung:
 
 - **Biner release lewat `curl`:** health, `UNAUTHORIZED` tanpa token, `TOKEN_EXPIRED` token
-  palsu, body 16 MiB − 10 byte diterima dan yang lebih dari itu 413, body dengan terlalu banyak
+  palsu, body 24 MiB − 10 byte diterima dan yang lebih dari itu 413, body dengan terlalu banyak
   nilai JSON → `BAD_REQUEST`, SIGTERM, dan CLI (`--env-file`, format berkas environment).
 - **Memori:** diukur dengan biner release — ±13 MiB saat senggang dan ±32 MiB per permintaan
   sampah berukuran maksimal yang diproses bersamaan (sebelum perbaikan: 1,07 GiB untuk satu
@@ -484,7 +493,7 @@ dan berkas deploy juga dicoba langsung:
   tanpa itu tetap ±194 MiB, dan untuk permintaan besar yang datang berurutan pun RSS merambat
   naik (14 → 84 MiB setelah tiga permintaan) ketimbang kembali ke 14 MiB.
 - **`deploy/Caddyfile`** dengan biner resmi Caddy v2.11.9: `caddy validate` bersih, dan saat
-  dipakai sebagai proxy di localhost — body di atas 16 MiB dijawab 413 oleh Caddy tanpa
+  dipakai sebagai proxy di localhost — body di atas `max_size` (16 MiB saat diukur) dijawab 413 oleh Caddy tanpa
   mencapai server, unggahan yang dibuat lambat diputus sesuai `read_body`.
 - **`deploy/lppm-turnitin.service`:** `systemd-analyze verify` hanya mengeluhkan biner yang
   belum terpasang di mesin uji; `MemoryMax` ditegakkan oleh systemd dan bisa dipadukan dengan

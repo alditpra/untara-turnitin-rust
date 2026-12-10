@@ -34,13 +34,13 @@ use crate::util;
 /// Path endpoint API.
 pub const API_PATH: &str = "/api";
 
-/// Batas body permintaan. Unggahan sah terbesar adalah PDF hasil 10 MiB (±13,3 MiB sebagai
-/// base64); batas bawaan axum (2 MiB) akan menolaknya, dan sisa ruang menjaga error "melebihi
-/// batas" dari unggahan yang sedikit over tetap datang dari validasi aplikasi yang pesannya
-/// lebih ramah. Jangan melonggarkan batas ini tanpa alasan: body dibaca dan disimpan di memori
-/// sebelum token diperiksa, jadi siapa pun bisa memintanya tanpa login. Harus sama dengan
-/// `max_size` pada Caddyfile.
-pub const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+/// Batas body permintaan. Unggahan sah terbesar adalah pengajuan baru: naskah 10 MiB ditambah
+/// surat lampiran PDF 5 MiB (±20 MiB sebagai base64); batas bawaan axum (2 MiB) akan menolaknya,
+/// dan sisa ruang menjaga error "melebihi batas" dari unggahan yang sedikit over tetap datang
+/// dari validasi aplikasi yang pesannya lebih ramah. Jangan melonggarkan batas ini tanpa alasan:
+/// body dibaca dan disimpan di memori sebelum token diperiksa, jadi siapa pun bisa memintanya
+/// tanpa login. Harus sama dengan `max_size` pada Caddyfile.
+pub const MAX_BODY_BYTES: usize = 24 * 1024 * 1024;
 
 /// Nama layanan pada respons health.
 const SERVICE_NAME: &str = "Portal Layanan Cek Turnitin LPPM API";

@@ -48,9 +48,9 @@ export function getTargetPerbaikanLabel(target: TargetPerbaikan): string {
 		case 'Naskah':
 			return 'File Naskah';
 		case 'Bukti_Bayar':
-			return 'Bukti Pembayaran';
+			return 'Surat Lampiran';
 		case 'Keduanya':
-			return 'File Naskah & Bukti Pembayaran';
+			return 'File Naskah & Surat Lampiran';
 		default:
 			return '-';
 	}
@@ -195,11 +195,13 @@ export const UPLOAD_RULES = {
 		helper: 'DOCX · maks 10 MB'
 	},
 	buktiBayar: {
-		accept: '.jpg,.jpeg,.png,image/jpeg,image/png',
-		exts: ['jpg', 'jpeg', 'png'],
+		accept: '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf',
+		exts: ['jpg', 'jpeg', 'png', 'pdf'],
 		maxBytes: 600 * 1024,
 		rawMaxBytes: 10 * 1024 * 1024,
-		helper: 'JPG / JPEG / PNG · maks 10 MB'
+		// PDF tidak diperkecil di browser, jadi batasnya lebih besar daripada gambar.
+		pdfMaxBytes: 5 * 1024 * 1024,
+		helper: 'JPG / JPEG / PNG maks 10 MB (diperkecil otomatis), atau PDF maks 5 MB'
 	},
 	hasilTurnitin: {
 		accept: '.pdf,application/pdf',
@@ -222,18 +224,30 @@ export function getFileExtension(fileName: string): string {
 	return parts.length > 1 ? parts.pop()!.toLowerCase() : '';
 }
 
+/** Batas ukuran yang berlaku untuk sebuah berkas: PDF memakai `pdfMaxBytes` bila aturannya
+ *  membedakannya (PDF tidak bisa diperkecil di browser). */
+function sizeLimitFor(
+	file: { name: string },
+	maxBytes: number,
+	pdfMaxBytes: number | undefined
+): number {
+	return pdfMaxBytes !== undefined && getFileExtension(file.name) === 'pdf' ? pdfMaxBytes : maxBytes;
+}
+
 export function validateUploadFile(
 	file: { name: string; size: number },
 	allowedExts: readonly string[],
 	maxBytes: number,
-	label: string
+	label: string,
+	pdfMaxBytes?: number
 ): string | null {
 	const ext = getFileExtension(file.name);
 	if (!allowedExts.includes(ext)) {
 		return `${label} harus berformat ${allowedExts.map((e) => '.' + e).join(', ')}`;
 	}
-	if (file.size > maxBytes) {
-		return `${label} melebihi batas maksimal ${formatSizeLimit(maxBytes)}`;
+	const limit = sizeLimitFor(file, maxBytes, pdfMaxBytes);
+	if (file.size > limit) {
+		return `${label} melebihi batas maksimal ${formatSizeLimit(limit)}`;
 	}
 	return null;
 }
@@ -243,13 +257,20 @@ export function validateFilePayload(
 	fileObj: Pick<FilePayload, 'fileName' | 'base64' | 'sizeBytes'> | undefined | null,
 	allowedExts: readonly string[],
 	maxBytes: number,
-	label: string
+	label: string,
+	pdfMaxBytes?: number
 ): string | null {
 	if (!fileObj || !fileObj.fileName || !fileObj.base64) {
 		return `${label} wajib diunggah.`;
 	}
 	const size = fileObj.sizeBytes || Math.ceil((fileObj.base64.length * 3) / 4);
-	return validateUploadFile({ name: fileObj.fileName, size }, allowedExts, maxBytes, label);
+	return validateUploadFile(
+		{ name: fileObj.fileName, size },
+		allowedExts,
+		maxBytes,
+		label,
+		pdfMaxBytes
+	);
 }
 
 export function fileToPayload(file: File): Promise<FilePayload> {

@@ -94,7 +94,7 @@ pub enum FileKind {
     Naskah,
     /// PDF hasil Turnitin dari admin.
     Hasil,
-    /// Bukti pembayaran.
+    /// Surat lampiran.
     Bukti,
 }
 

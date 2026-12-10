@@ -361,7 +361,7 @@
 			proofObjectUrl = base64ToBlobUrl(blob.base64, blob.mimeType);
 		} catch (err) {
 			if (seq !== proofReqSeq || !proofSheetOpen) return;
-			proofError = getErrorMessage(err, 'Gagal memuat bukti pembayaran.');
+			proofError = getErrorMessage(err, 'Gagal memuat surat lampiran.');
 		} finally {
 			if (seq === proofReqSeq) {
 				proofLoading = false;
@@ -968,7 +968,7 @@
 				{/each}
 				<div
 					class="metric"
-					title="Total ukuran semua berkas di server: naskah, bukti pembayaran, dan PDF hasil"
+					title="Total ukuran semua berkas di server: naskah, surat lampiran, dan PDF hasil"
 				>
 					<span class="metric-label"><i class="dot" style="background: var(--text-3)"></i>Ukuran berkas</span>
 					<span class="metric-value tnum">{formatTotalSize(portal.storageBytes)}</span>
@@ -1025,12 +1025,12 @@
 								<div class="c-actions r-actions">
 									<button
 										type="button"
-										class="btn btn-secondary btn-sm act"
-										title="Pratinjau bukti pembayaran"
+										class="btn btn-secondary btn-sm act act-long"
+										title="Pratinjau surat lampiran"
 										onclick={() => void openProofPreview(t)}
 									>
 										<Eye size={15} />
-										Bukti
+										Lampiran
 									</button>
 									<button
 										type="button"
@@ -1103,12 +1103,12 @@
 								<div class="c-actions r-actions">
 									<button
 										type="button"
-										class="btn btn-secondary btn-sm act"
-										title="Pratinjau bukti pembayaran"
+										class="btn btn-secondary btn-sm act act-long"
+										title="Pratinjau surat lampiran"
 										onclick={() => void openProofPreview(t)}
 									>
 										<Eye size={15} />
-										Bukti
+										Lampiran
 									</button>
 									{#if isRevisiOpen && t.fileHasilId}
 										{@render hasilDownloadBtn(t)}
@@ -1286,12 +1286,12 @@
 								<div class="c-actions r-actions">
 									<button
 										type="button"
-										class="btn btn-secondary btn-sm act"
-										title="Pratinjau bukti pembayaran"
+										class="btn btn-secondary btn-sm act act-long"
+										title="Pratinjau surat lampiran"
 										onclick={() => void openProofPreview(t)}
 									>
 										<Eye size={15} />
-										Bukti
+										Lampiran
 									</button>
 									{#if t.fileHasilId}
 										{@render hasilDownloadBtn(t)}
@@ -1341,10 +1341,10 @@
 	{/key}
 </div>
 
-<!-- Modal 1: Pratinjau Bukti Pembayaran -->
+<!-- Modal 1: Pratinjau Surat Lampiran -->
 <ResponsiveSheet
 	bind:open={proofSheetOpen}
-	title="Bukti pembayaran"
+	title="Surat lampiran"
 	subtitle={proofTicket ? `${proofTicket.idTiket} · ${proofTicket.nama}` : ''}
 	maxWidth="620px"
 >
@@ -1365,9 +1365,19 @@
 		{:else if proofBlob && proofObjectUrl}
 			<div class="preview-frame">
 				{#if proofBlob.mimeType.startsWith('image/')}
-					<img src={proofObjectUrl} alt="Bukti pembayaran {proofTicket.idTiket}" class="proof-img" />
+					<img src={proofObjectUrl} alt="Surat lampiran {proofTicket.idTiket}" class="proof-img" />
 				{:else if proofBlob.mimeType === 'application/pdf'}
-					<iframe src={proofObjectUrl} title="Bukti pembayaran PDF" class="proof-pdf"></iframe>
+					<!-- Perender PDF dimuat hanya saat dibutuhkan; lihat utils/pdfPreview. -->
+					{#await import('#lib/components/PdfPages.svelte')}
+						<div class="preview-loading">
+							<span class="spinner" aria-hidden="true"></span>
+							Memuat pratinjau…
+						</div>
+					{:then PdfPages}
+						<PdfPages.default url={proofObjectUrl} fileName={proofBlob.fileName} />
+					{:catch}
+						<div class="preview-loading">Pratinjau tidak bisa dimuat. Unduh berkasnya untuk melihat isinya.</div>
+					{/await}
 				{:else}
 					<div class="preview-loading">Pratinjau tidak tersedia untuk format {proofBlob.mimeType}.</div>
 				{/if}
@@ -1542,7 +1552,7 @@
 					name="Pilih berkas perbaikan"
 					options={[
 						{ value: 'Naskah', label: 'Naskah' },
-						{ value: 'Bukti_Bayar', label: 'Bukti bayar' },
+						{ value: 'Bukti_Bayar', label: 'Lampiran' },
 						{ value: 'Keduanya', label: 'Keduanya' }
 					]}
 					bind:value={reqFixTarget}
@@ -1629,7 +1639,7 @@
 					id="cancel-note"
 					class="input"
 					rows={3}
-					placeholder="Misal: struk terdeteksi duplikat dengan tiket sebelumnya."
+					placeholder="Misal: surat lampiran terdeteksi duplikat dengan tiket sebelumnya."
 					bind:value={cancelCatatan}
 				></textarea>
 			</div>
@@ -1679,7 +1689,7 @@
 		<div class="callout callout-danger">
 			<Trash2 size={17} />
 			<div>
-				Tiket beserta <strong>seluruh berkasnya</strong> (naskah, bukti pembayaran, dan PDF hasil)
+				Tiket beserta <strong>seluruh berkasnya</strong> (naskah, surat lampiran, dan PDF hasil)
 				dihapus permanen dari server. Tindakan ini <strong>tidak bisa dibatalkan</strong>.
 			</div>
 		</div>
@@ -1731,7 +1741,7 @@
 					<strong>{bulkDeletePreview.tickets.toLocaleString('id-ID')} tiket</strong> beserta
 					<strong>{bulkDeletePreview.files.toLocaleString('id-ID')} berkas</strong>
 					({formatTotalSize(bulkDeletePreview.bytes)}) dihapus permanen dari server, termasuk seluruh
-					naskah, bukti pembayaran, dan PDF hasilnya. Tiket yang masih di antrean tidak terpengaruh.
+					naskah, surat lampiran, dan PDF hasilnya. Tiket yang masih di antrean tidak terpengaruh.
 					Tindakan ini <strong>tidak bisa dibatalkan</strong>.
 				{/if}
 			{/if}
@@ -2056,6 +2066,27 @@
 			min-width: 44px;
 			padding: 0 8px;
 			--btn-h: 44px;
+		}
+
+		/* Jaraknya dirapatkan supaya label terpanjang ("Lampiran") tetap muat di layar 360 px. */
+		.c-actions .act {
+			gap: 4px;
+			padding: 0 6px;
+		}
+
+		/* "Lampiran" tidak muat bersama ikonnya di ponsel: ikonnya baru tampil di layar ≥ 432 px
+		   (di desktop tombolnya selebar isinya). Di bawah 350 px semua ikon disembunyikan supaya
+		   teks tidak terpotong; yang berputar tetap ditampilkan. */
+		@media (max-width: 431px) {
+			.c-actions .act-long :global(svg:not(.spin)) {
+				display: none;
+			}
+		}
+
+		@media (max-width: 349px) {
+			.c-actions .act :global(svg:not(.spin)) {
+				display: none;
+			}
 		}
 
 		.c-actions :global(.btn-icon) {
@@ -2430,13 +2461,6 @@
 		from {
 			opacity: 0;
 		}
-	}
-
-	.proof-pdf {
-		width: 100%;
-		height: 440px;
-		border: none;
-		display: block;
 	}
 
 	.modal-form {

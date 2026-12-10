@@ -260,26 +260,43 @@ pub fn generate_ticket_id(
 pub struct UploadRules {
     /// Ekstensi (lowercase) yang diterima.
     pub extensions: &'static [&'static str],
-    /// Ukuran maksimum dalam byte.
+    /// Ukuran maksimum dalam byte untuk ekstensi yang tidak punya batas khusus di
+    /// [`UploadRules::max_bytes_by_ext`].
     pub max_bytes: usize,
+    /// Ukuran maksimum khusus untuk ekstensi tertentu, mis. PDF yang tidak dikompresi di browser.
+    pub max_bytes_by_ext: &'static [(&'static str, usize)],
+}
+
+impl UploadRules {
+    /// Ukuran maksimum untuk sebuah ekstensi (lowercase).
+    fn max_bytes_for(&self, ext: &str) -> usize {
+        self.max_bytes_by_ext
+            .iter()
+            .find(|(allowed, _)| *allowed == ext)
+            .map_or(self.max_bytes, |(_, max_bytes)| *max_bytes)
+    }
 }
 
 /// Naskah `.docx`, maksimal 10 MiB.
 pub const NASKAH_RULES: UploadRules = UploadRules {
     extensions: &["docx"],
     max_bytes: 10 * 1024 * 1024,
+    max_bytes_by_ext: &[],
 };
 
-/// Bukti pembayaran `jpg`/`jpeg`/`png`, maksimal 600 KiB (sudah dikompresi di browser).
+/// Surat lampiran: gambar `jpg`/`jpeg`/`png` maksimal 600 KiB (sudah dikompresi di browser), atau
+/// `pdf` maksimal 5 MiB (tidak dikompresi di browser).
 pub const BUKTI_RULES: UploadRules = UploadRules {
-    extensions: &["jpg", "jpeg", "png"],
+    extensions: &["jpg", "jpeg", "png", "pdf"],
     max_bytes: 600 * 1024,
+    max_bytes_by_ext: &[("pdf", 5 * 1024 * 1024)],
 };
 
 /// PDF hasil Turnitin, maksimal 10 MiB.
 pub const HASIL_RULES: UploadRules = UploadRules {
     extensions: &["pdf"],
     max_bytes: 10 * 1024 * 1024,
+    max_bytes_by_ext: &[],
 };
 
 /// Berkas unggahan dari frontend: `{fileName, mimeType, base64}`.
@@ -299,7 +316,8 @@ pub struct UploadFile {
 const SIZE_SLACK_BYTES: usize = 1024;
 
 /// Validasi unggahan: memeriksa ekstensi dan ukuran. Ukuran dihitung dari panjang
-/// base64, bukan dari `sizeBytes` yang dikirim klien.
+/// base64, bukan dari `sizeBytes` yang dikirim klien, dan batasnya mengikuti ekstensi
+/// bila aturannya punya batas khusus untuk ekstensi itu.
 pub fn validate_upload(
     file: &UploadFile,
     rules: &UploadRules,
@@ -320,10 +338,11 @@ pub fn validate_upload(
 
     // `Math.ceil(length * 3 / 4)`: ukuran asli tidak diketahui dari base64 tanpa padding.
     let approx_bytes = (file.base64.len() * 3).div_ceil(4);
-    if approx_bytes > rules.max_bytes + SIZE_SLACK_BYTES {
+    let max_bytes = rules.max_bytes_for(&ext);
+    if approx_bytes > max_bytes + SIZE_SLACK_BYTES {
         return Err(AppError::validation(format!(
             "{label} melebihi batas ukuran maksimal ({}).",
-            size_label(rules.max_bytes)
+            size_label(max_bytes)
         )));
     }
     Ok(())
@@ -652,17 +671,17 @@ mod tests {
         assert_eq!(err.code, crate::error::ErrorCode::Validation);
         assert_eq!(err.message, "File Naskah harus berformat: DOCX");
 
-        let err = validate_upload(&upload("struk.pdf", 6), &BUKTI_RULES, "Bukti Pembayaran")
-            .expect_err("pdf bukan format bukti");
+        let err = validate_upload(&upload("struk.docx", 6), &BUKTI_RULES, "Surat Lampiran")
+            .expect_err("docx bukan format surat lampiran");
         assert_eq!(
             err.message,
-            "Bukti Pembayaran harus berformat: JPG, JPEG, PNG"
+            "Surat Lampiran harus berformat: JPG, JPEG, PNG, PDF"
         );
     }
 
     #[test]
     fn validate_upload_measures_size_from_base64_length() {
-        let label = "Bukti Pembayaran";
+        let label = "Surat Lampiran";
         let kib = 1024;
         assert!(validate_upload(&upload("bukti.jpg", 600 * kib), &BUKTI_RULES, label).is_ok());
         // Toleransi 1 KiB.
@@ -674,7 +693,21 @@ mod tests {
             .expect_err("602 KiB di atas batas + toleransi");
         assert_eq!(
             err.message,
-            "Bukti Pembayaran melebihi batas ukuran maksimal (600 KB)."
+            "Surat Lampiran melebihi batas ukuran maksimal (600 KB)."
+        );
+
+        // PDF surat lampiran tidak dikompresi di browser, jadi batasnya lebih besar.
+        let mib = 1024 * kib;
+        assert!(validate_upload(&upload("lampiran.pdf", 5 * mib), &BUKTI_RULES, label).is_ok());
+        let err = validate_upload(
+            &upload("lampiran.pdf", 5 * mib + 2 * kib),
+            &BUKTI_RULES,
+            label,
+        )
+        .expect_err("5 MiB + 2 KiB di atas batas + toleransi");
+        assert_eq!(
+            err.message,
+            "Surat Lampiran melebihi batas ukuran maksimal (5 MB)."
         );
 
         let err = validate_upload(
@@ -704,6 +737,7 @@ mod tests {
         let rules = UploadRules {
             extensions: &["jpg"],
             max_bytes: 0,
+            max_bytes_by_ext: &[],
         };
         let crafted = |length: usize| UploadFile {
             file_name: "bukti.jpg".to_string(),

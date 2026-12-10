@@ -83,7 +83,7 @@ describe('Portal Turnitin workflow & state guards', () => {
 		if (!currentKey) throw new Error('Database demo belum dibuat');
 		const current = demoStore.getItem(currentKey);
 
-		demoStore.setItem('lppm_turnitin_demo_db_v5', '{"tickets":[]}');
+		demoStore.setItem('lppm_turnitin_demo_db_v6', '{"tickets":[]}');
 		demoStore.setItem('lppm_turnitin_theme_v1', 'dark');
 
 		const boot = await mockRequest<BootstrapData>('getBootstrap', staffToken);
@@ -146,40 +146,71 @@ describe('Portal Turnitin workflow & state guards', () => {
 			})
 		).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
 
+		// Surat lampiran boleh gambar atau PDF; format lain ditolak dengan daftar keduanya.
 		await expect(
 			mockRequest('submitTicket', token, {
 				jenisDokumen: 'Proposal Skripsi',
-				judulSingkat: 'Tolak Bukti PDF',
+				judulSingkat: 'Tolak Lampiran DOCX',
 				naskah: sampleFile,
 				buktiBayar: {
-					fileName: 'struk.pdf',
-					mimeType: 'application/pdf',
-					base64: btoa('dummy-pdf'),
-					sizeBytes: 9
+					fileName: 'lampiran.docx',
+					mimeType: sampleFile.mimeType,
+					base64: btoa('dummy-docx'),
+					sizeBytes: 10
 				}
 			})
-		).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+		).rejects.toMatchObject({
+			code: 'VALIDATION_ERROR',
+			message: 'Surat Lampiran harus berformat .jpg, .jpeg, .png, .pdf'
+		});
 
-		await expect(
-			mockRequest('submitTicket', token, {
-				jenisDokumen: 'Proposal Skripsi',
-				judulSingkat: 'Tolak Bukti Terlalu Besar',
-				naskah: sampleFile,
-				buktiBayar: {
+		// Batas ukurannya berbeda: gambar maks 600 KB, PDF maks 5 MB.
+		for (const [buktiBayar, batas] of [
+			[
+				{
 					fileName: 'struk.jpg',
 					mimeType: 'image/jpeg',
 					base64: btoa('dummy-jpg'),
 					sizeBytes: 650 * 1024
-				}
-			})
-		).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+				},
+				'600 KB'
+			],
+			[
+				{
+					fileName: 'lampiran.pdf',
+					mimeType: 'application/pdf',
+					base64: btoa('dummy-pdf'),
+					sizeBytes: 5 * 1024 * 1024 + 1
+				},
+				'5 MB'
+			]
+		] as const) {
+			await expect(
+				mockRequest('submitTicket', token, {
+					jenisDokumen: 'Proposal Skripsi',
+					judulSingkat: 'Tolak Lampiran Terlalu Besar',
+					naskah: sampleFile,
+					buktiBayar
+				})
+			).rejects.toMatchObject({
+				code: 'VALIDATION_ERROR',
+				message: `Surat Lampiran melebihi batas maksimal ${batas}`
+			});
+		}
 
+		// PDF diterima sebagai surat lampiran.
+		const sampleLetterPdf = {
+			fileName: 'lampiran.pdf',
+			mimeType: 'application/pdf',
+			base64: btoa('dummy-pdf'),
+			sizeBytes: 9
+		};
 		for (let i = 1; i <= 3; i++) {
 			const res = await mockRequest<{ ticket: Ticket }>('submitTicket', token, {
 				jenisDokumen: 'Proposal Skripsi',
 				judulSingkat: `Pengajuan ${i}`,
 				naskah: sampleFile,
-				buktiBayar: sampleProof
+				buktiBayar: i === 2 ? sampleLetterPdf : sampleProof
 			});
 			expect(res.ticket.status).toBe('Menunggu');
 		}
@@ -347,7 +378,7 @@ describe('Portal Turnitin workflow & state guards', () => {
 		const reqFix = await mockRequest<{ ticket: Ticket }>('requestFix', staffToken, {
 			ticketId: 'TRN-20261201-002',
 			targetPerbaikan: 'Bukti_Bayar',
-			alasan: 'Foto bukti pembayaran buram / terpotong',
+			alasan: 'Surat lampiran buram / terpotong / tidak terbaca',
 			catatanTambahan: 'Mohon foto ulang'
 		});
 		expect(reqFix.ticket.status).toBe('Perlu Perbaikan');

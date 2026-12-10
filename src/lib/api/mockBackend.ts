@@ -22,17 +22,17 @@ import { toISODate } from '#lib/utils/periode';
 
 function assertValidFilePayload(
 	fileObj: FilePayload | undefined | null,
-	rule: { exts: readonly string[]; maxBytes: number },
+	rule: { exts: readonly string[]; maxBytes: number; pdfMaxBytes?: number },
 	label: string
 ): FilePayload {
-	const err = validateFilePayload(fileObj, rule.exts, rule.maxBytes, label);
+	const err = validateFilePayload(fileObj, rule.exts, rule.maxBytes, label, rule.pdfMaxBytes);
 	if (err) {
 		throw { code: 'VALIDATION_ERROR', message: err };
 	}
 	return fileObj as FilePayload;
 }
 
-const STORAGE_KEY = 'lppm_turnitin_demo_db_v6';
+const STORAGE_KEY = 'lppm_turnitin_demo_db_v7';
 /** Awalan `STORAGE_KEY` di semua versi; versinya dinaikkan setiap kali bentuk data demo berubah. */
 const STORAGE_KEY_PREFIX = 'lppm_turnitin_demo_db_';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -100,30 +100,42 @@ function buildMinimalPdfBase64(title: string, lines: string[]): string {
 	return encodeUtf8Base64(pdf);
 }
 
-function buildSampleReceiptSvgBase64(
-	ticketId: string,
-	nama: string,
-	nim: string,
-	amount = 'Rp 50.000'
-): string {
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="360" viewBox="0 0 540 360">
-  <rect width="540" height="360" fill="#f8fafc"/>
-  <rect x="24" y="24" width="492" height="312" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
-  <rect x="24" y="24" width="492" height="64" rx="14" fill="#163a70"/>
-  <text x="48" y="63" fill="#ffffff" font-family="sans-serif" font-size="20" font-weight="bold">BUKTI TRANSFER PEMBAYARAN LPPM</text>
-  <text x="48" y="126" fill="#475569" font-family="sans-serif" font-size="14">Status Transaksi</text>
-  <text x="240" y="126" fill="#15803d" font-family="sans-serif" font-size="15" font-weight="bold">BERHASIL</text>
-  <text x="48" y="160" fill="#475569" font-family="sans-serif" font-size="14">Ref / Tiket</text>
-  <text x="240" y="160" fill="#0f172a" font-family="monospace" font-size="15" font-weight="bold">${ticketId}</text>
-  <text x="48" y="194" fill="#475569" font-family="sans-serif" font-size="14">Nama Pengaju</text>
-  <text x="240" y="194" fill="#0f172a" font-family="sans-serif" font-size="15">${nama}</text>
-  <text x="48" y="228" fill="#475569" font-family="sans-serif" font-size="14">NIM</text>
-  <text x="240" y="228" fill="#0f172a" font-family="monospace" font-size="15">${nim}</text>
-  <text x="48" y="262" fill="#475569" font-family="sans-serif" font-size="14">Nominal</text>
-  <text x="240" y="262" fill="#0f172a" font-family="sans-serif" font-size="18" font-weight="bold">${amount}</text>
-  <text x="48" y="306" fill="#64748b" font-family="sans-serif" font-size="12">Tujuan: Rekening Layanan Cek Turnitin LPPM — 01 Des 2026 09:42 WIB</text>
+/** Surat lampiran contoh berupa gambar, seperti foto atau tangkapan layar surat. */
+function buildSampleLetterSvgBase64(ticketId: string, nama: string, nim: string): string {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="700" viewBox="0 0 540 700">
+  <rect x="1" y="1" width="538" height="698" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="270" y="66" text-anchor="middle" fill="#163a70" font-family="serif" font-size="19" font-weight="bold">SURAT LAMPIRAN PERMOHONAN CEK TURNITIN</text>
+  <text x="270" y="92" text-anchor="middle" fill="#163a70" font-family="serif" font-size="13">Nomor: B-${ticketId}</text>
+  <text x="48" y="150" fill="#0f172a" font-family="serif" font-size="14">Yang bertanda tangan di bawah ini:</text>
+  <text x="48" y="186" fill="#475569" font-family="serif" font-size="14">Nama</text>
+  <text x="200" y="186" fill="#0f172a" font-family="serif" font-size="14">: ${nama}</text>
+  <text x="48" y="214" fill="#475569" font-family="serif" font-size="14">NIM</text>
+  <text x="200" y="214" fill="#0f172a" font-family="monospace" font-size="14">: ${nim}</text>
+  <text x="48" y="270" fill="#0f172a" font-family="serif" font-size="14">memohon pemeriksaan similarity naskah pada tiket ${ticketId} melalui</text>
+  <text x="48" y="294" fill="#0f172a" font-family="serif" font-size="14">Layanan Cek Turnitin LPPM.</text>
+  <text x="492" y="400" text-anchor="end" fill="#0f172a" font-family="serif" font-size="14">Tangerang, 01 Desember 2026</text>
+  <text x="492" y="440" text-anchor="end" fill="#0f172a" font-family="serif" font-size="14">Mengetahui,</text>
+  <text x="492" y="462" text-anchor="end" fill="#0f172a" font-family="serif" font-size="14">Dosen Pembimbing</text>
+  <text x="492" y="580" text-anchor="end" fill="#0f172a" font-family="serif" font-size="14" font-weight="bold">(....................)</text>
 </svg>`;
 	return encodeUtf8Base64(svg);
+}
+
+/** Surat lampiran contoh berupa PDF, satu halaman. */
+function buildSampleLetterPdfBase64(ticketId: string, nama: string, nim: string): string {
+	return buildMinimalPdfBase64('Surat Lampiran Permohonan Cek Turnitin', [
+		`Nomor: B-${ticketId}`,
+		'',
+		'Yang bertanda tangan di bawah ini:',
+		`Nama : ${nama}`,
+		`NIM  : ${nim}`,
+		'',
+		`memohon pemeriksaan similarity naskah pada tiket ${ticketId} melalui`,
+		'Layanan Cek Turnitin LPPM.',
+		'',
+		'Tangerang, 01 Desember 2026',
+		'Mengetahui, Dosen Pembimbing'
+	]);
 }
 
 function createSeedDb(): DemoDb {
@@ -136,18 +148,18 @@ function createSeedDb(): DemoDb {
 			'Dokumen contoh naskah DOCX - Rina Marlina (TRN-20261201-001).'
 		),
 		'bukti-001': {
-			fileName: 'BUKTI_TRN-20261201-001_2104010012_RinaMarlina.svg',
-			mimeType: 'image/svg+xml',
-			base64: buildSampleReceiptSvgBase64('TRN-20261201-001', 'Rina Marlina', '2104010012')
+			fileName: 'BUKTI_TRN-20261201-001_2104010012_RinaMarlina.pdf',
+			mimeType: 'application/pdf',
+			base64: buildSampleLetterPdfBase64('TRN-20261201-001', 'Rina Marlina', '2104010012')
 		},
 		'naskah-002': buildSampleDocxEntry(
 			'TRN-20261201-002_2104020045_AhmadFauzi_ProposalSkripsi_FIX1.docx',
 			'Dokumen contoh naskah DOCX - Ahmad Fauzi (TRN-20261201-002 FIX1).'
 		),
 		'bukti-002': {
-			fileName: 'BUKTI_TRN-20261201-002_2104020045_AhmadFauzi.svg',
-			mimeType: 'image/svg+xml',
-			base64: buildSampleReceiptSvgBase64('TRN-20261201-002', 'Ahmad Fauzi', '2104020045')
+			fileName: 'BUKTI_TRN-20261201-002_2104020045_AhmadFauzi.pdf',
+			mimeType: 'application/pdf',
+			base64: buildSampleLetterPdfBase64('TRN-20261201-002', 'Ahmad Fauzi', '2104020045')
 		},
 		'naskah-003': buildSampleDocxEntry(
 			'TRN-20261201-003_2104010012_RinaMarlina_ArtikelJurnal.docx',
@@ -156,7 +168,7 @@ function createSeedDb(): DemoDb {
 		'bukti-003': {
 			fileName: 'BUKTI_TRN-20261201-003_2104010012_RinaMarlina.svg',
 			mimeType: 'image/svg+xml',
-			base64: buildSampleReceiptSvgBase64('TRN-20261201-003', 'Rina Marlina', '2104010012')
+			base64: buildSampleLetterSvgBase64('TRN-20261201-003', 'Rina Marlina', '2104010012')
 		},
 		'naskah-004': buildSampleDocxEntry(
 			'TRN-20261129-014_2104010012_RinaMarlina_ProposalSkripsi.docx',
@@ -165,7 +177,7 @@ function createSeedDb(): DemoDb {
 		'bukti-004': {
 			fileName: 'BUKTI_TRN-20261129-014_2104010012_RinaMarlina.svg',
 			mimeType: 'image/svg+xml',
-			base64: buildSampleReceiptSvgBase64('TRN-20261129-014', 'Rina Marlina', '2104010012')
+			base64: buildSampleLetterSvgBase64('TRN-20261129-014', 'Rina Marlina', '2104010012')
 		},
 		'hasil-004': {
 			fileName: 'HASIL_TRN-20261129-014_2104010012_RinaMarlina_Cek2_14%.pdf',
@@ -196,7 +208,7 @@ function createSeedDb(): DemoDb {
 		'bukti-005': {
 			fileName: 'BUKTI_TRN-20261127-008_2104010012_RinaMarlina.svg',
 			mimeType: 'image/svg+xml',
-			base64: buildSampleReceiptSvgBase64('TRN-20261127-008', 'Rina Marlina', '2104010012')
+			base64: buildSampleLetterSvgBase64('TRN-20261127-008', 'Rina Marlina', '2104010012')
 		},
 		'hasil-005': {
 			fileName: 'HASIL_TRN-20261127-008_2104010012_RinaMarlina_34%.pdf',
@@ -215,7 +227,7 @@ function createSeedDb(): DemoDb {
 		'bukti-006': {
 			fileName: 'BUKTI_TRN-20261125-003_2003010099_DimasPratama.svg',
 			mimeType: 'image/svg+xml',
-			base64: buildSampleReceiptSvgBase64('TRN-20261125-003', 'Dimas Pratama', '2003010099')
+			base64: buildSampleLetterSvgBase64('TRN-20261125-003', 'Dimas Pratama', '2003010099')
 		},
 		'hasil-006': {
 			fileName: 'HASIL_TRN-20261201-000_2003010099_DimasPratama_18%.pdf',
@@ -264,13 +276,13 @@ function createSeedDb(): DemoDb {
 				'Format halaman / cover belum dihapus'
 			],
 			daftarAlasanPerbaikanBayar: [
-				'Foto bukti pembayaran buram / terpotong',
-				'Nominal transfer belum sesuai ketentuan',
-				'Bukti transfer belum menyertakan tanggal/jam'
+				'Surat lampiran buram / terpotong / tidak terbaca',
+				'Surat lampiran belum ditandatangani atau belum lengkap',
+				'Surat lampiran tidak sesuai dengan naskah yang diajukan'
 			],
 			daftarAlasanTolakPermanen: [
-				'Bukti transfer palsu atau hasil rekayasa',
-				'Penggunaan ulang struk pembayaran lama (duplikat)',
+				'Surat lampiran palsu atau hasil rekayasa',
+				'Penggunaan ulang surat lampiran lama (duplikat)',
 				'Pembatalan atas permintaan mahasiswa'
 			]
 		},
@@ -855,7 +867,7 @@ export async function mockRequest<T>(
 			const buktiBayar = assertValidFilePayload(
 				payload.buktiBayar as FilePayload,
 				UPLOAD_RULES.buktiBayar,
-				'Bukti Pembayaran'
+				'Surat Lampiran'
 			);
 			const jenisDokumen = String(payload.jenisDokumen || '');
 			const judulSingkat = String(payload.judulSingkat || '').trim();
@@ -939,7 +951,7 @@ export async function mockRequest<T>(
 				const bukti = assertValidFilePayload(
 					payload.buktiBayar as FilePayload,
 					UPLOAD_RULES.buktiBayar,
-					'Bukti Pembayaran'
+					'Surat Lampiran'
 				);
 				const buktiId = `bukti-fix-${Date.now()}`;
 				db.files[buktiId] = {

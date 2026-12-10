@@ -65,17 +65,48 @@ describe('format and validation utilities', () => {
 			validateUploadFile(pdfNaskah, UPLOAD_RULES.naskah.exts, UPLOAD_RULES.naskah.maxBytes, 'File Naskah')
 		).toContain('.docx');
 
-		const pdfBukti = new File(['%PDF'], 'struk.pdf', { type: 'application/pdf' });
+		// Surat lampiran: gambar atau PDF, dengan batas ukuran yang berbeda.
+		const lampiran = UPLOAD_RULES.buktiBayar;
+		const docxLampiran = new File(['x'], 'lampiran.docx');
 		expect(
-			validateUploadFile(pdfBukti, UPLOAD_RULES.buktiBayar.exts, UPLOAD_RULES.buktiBayar.maxBytes, 'Bukti Pembayaran')
-		).toContain('.jpg, .jpeg, .png');
+			validateUploadFile(docxLampiran, lampiran.exts, lampiran.maxBytes, 'Surat Lampiran')
+		).toContain('.jpg, .jpeg, .png, .pdf');
 
 		const overProof = new File([new Uint8Array(650 * 1024)], 'struk.jpeg', {
 			type: 'image/jpeg'
 		});
 		expect(
-			validateUploadFile(overProof, UPLOAD_RULES.buktiBayar.exts, UPLOAD_RULES.buktiBayar.maxBytes, 'Bukti Pembayaran')
+			validateUploadFile(
+				overProof,
+				lampiran.exts,
+				lampiran.maxBytes,
+				'Surat Lampiran',
+				lampiran.pdfMaxBytes
+			)
 		).toContain('600 KB');
+
+		const smallPdf = new File(['%PDF'], 'lampiran.pdf', { type: 'application/pdf' });
+		expect(
+			validateUploadFile(
+				smallPdf,
+				lampiran.exts,
+				lampiran.maxBytes,
+				'Surat Lampiran',
+				lampiran.pdfMaxBytes
+			)
+		).toBeNull();
+		const bigPdf = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'lampiran.pdf', {
+			type: 'application/pdf'
+		});
+		expect(
+			validateUploadFile(
+				bigPdf,
+				lampiran.exts,
+				lampiran.maxBytes,
+				'Surat Lampiran',
+				lampiran.pdfMaxBytes
+			)
+		).toContain('5 MB');
 
 		const validDocx = new File([new Uint8Array(1024)], 'bab1.docx', {
 			type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -86,7 +117,13 @@ describe('format and validation utilities', () => {
 
 		const validJpg = new File([new Uint8Array(500 * 1024)], 'struk.jpg', { type: 'image/jpeg' });
 		expect(
-			validateUploadFile(validJpg, UPLOAD_RULES.buktiBayar.exts, UPLOAD_RULES.buktiBayar.maxBytes, 'Bukti Pembayaran')
+			validateUploadFile(
+				validJpg,
+				UPLOAD_RULES.buktiBayar.exts,
+				UPLOAD_RULES.buktiBayar.maxBytes,
+				'Surat Lampiran',
+				UPLOAD_RULES.buktiBayar.pdfMaxBytes
+			)
 		).toBeNull();
 
 		expect(computeScaledDimensions(4000, 3000, 1600)).toEqual({ width: 1600, height: 1200 });
@@ -96,8 +133,8 @@ describe('format and validation utilities', () => {
 	it('returns semantic status metadata and target labels', () => {
 		expect(getStatusMeta('Perlu Perbaikan').badgeClass).toBe('badge-fix');
 		expect(getStatusMeta('Lulus').badgeClass).toBe('badge-pass');
-		expect(getTargetPerbaikanLabel('Bukti_Bayar')).toBe('Bukti Pembayaran');
-		expect(getTargetPerbaikanLabel('Keduanya')).toBe('File Naskah & Bukti Pembayaran');
+		expect(getTargetPerbaikanLabel('Bukti_Bayar')).toBe('Surat Lampiran');
+		expect(getTargetPerbaikanLabel('Keduanya')).toBe('File Naskah & Surat Lampiran');
 	});
 
 	it('groups all 15 UNTARA S1 programs into 4 faculties', () => {

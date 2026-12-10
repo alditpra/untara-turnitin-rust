@@ -405,6 +405,7 @@ async fn completes_onboarding_once_and_enforces_active_queue_limit() {
     .await;
     assert_eq!(message, "File Naskah harus berformat: DOCX");
 
+    // Surat lampiran boleh gambar atau PDF; format lain ditolak dengan daftar keduanya.
     let message = expect_code(
         server
             .call(
@@ -412,24 +413,9 @@ async fn completes_onboarding_once_and_enforces_active_queue_limit() {
                 "submitTicket",
                 submit_with(
                     naskah(),
-                    upload("struk.pdf", "application/pdf", b"dummy-pdf"),
-                    "Tolak Bukti PDF",
+                    upload("lampiran.docx", DOCX_MIME, b"dummy-docx"),
+                    "Tolak Lampiran DOCX",
                 ),
-            )
-            .await,
-        "VALIDATION_ERROR",
-    )
-    .await;
-    assert_eq!(message, "Bukti Pembayaran harus berformat: JPG, JPEG, PNG");
-
-    // 650 KiB sungguhan: ukuran dihitung dari panjang base64.
-    let too_big = upload("struk.jpg", "image/jpeg", &vec![0_u8; 650 * 1024]);
-    let message = expect_code(
-        server
-            .call(
-                token,
-                "submitTicket",
-                submit_with(naskah(), too_big, "Tolak Bukti Terlalu Besar"),
             )
             .await,
         "VALIDATION_ERROR",
@@ -437,15 +423,55 @@ async fn completes_onboarding_once_and_enforces_active_queue_limit() {
     .await;
     assert_eq!(
         message,
-        "Bukti Pembayaran melebihi batas ukuran maksimal (600 KB)."
+        "Surat Lampiran harus berformat: JPG, JPEG, PNG, PDF"
     );
 
+    // Ukuran dihitung dari panjang base64, dan batasnya berbeda untuk gambar dan PDF.
+    for (lampiran, judul, batas) in [
+        (
+            upload("struk.jpg", "image/jpeg", &vec![0_u8; 650 * 1024]),
+            "Tolak Lampiran Gambar Terlalu Besar",
+            "600 KB",
+        ),
+        (
+            upload(
+                "lampiran.pdf",
+                "application/pdf",
+                &vec![0_u8; 5 * 1024 * 1024 + 2048],
+            ),
+            "Tolak Lampiran PDF Terlalu Besar",
+            "5 MB",
+        ),
+    ] {
+        let message = expect_code(
+            server
+                .call(
+                    token,
+                    "submitTicket",
+                    submit_with(naskah(), lampiran, judul),
+                )
+                .await,
+            "VALIDATION_ERROR",
+        )
+        .await;
+        assert_eq!(
+            message,
+            format!("Surat Lampiran melebihi batas ukuran maksimal ({batas}).")
+        );
+    }
+
+    // Yang ketiga memakai surat lampiran PDF: kuota tidak peduli jenis lampirannya.
     for i in 1..=3 {
+        let lampiran = if i == 3 {
+            upload("lampiran.pdf", "application/pdf", b"dummy-pdf")
+        } else {
+            bukti()
+        };
         let data = ok(server
             .call(
                 token,
                 "submitTicket",
-                submit_with(naskah(), bukti(), &format!("Pengajuan {i}")),
+                submit_with(naskah(), lampiran, &format!("Pengajuan {i}")),
             )
             .await)
         .await;
@@ -717,7 +743,7 @@ async fn handles_request_fix_revisi_threshold_cancel_and_get_file_blob() {
             json!({
                 "ticketId": ticket_a,
                 "targetPerbaikan": "Bukti_Bayar",
-                "alasan": "Foto bukti pembayaran buram / terpotong",
+                "alasan": "Surat lampiran buram / terpotong / tidak terbaca",
                 "catatanTambahan": "Mohon foto ulang",
             }),
         )
@@ -1132,7 +1158,7 @@ async fn largest_legit_upload_fits_the_body_limit() {
             .is_empty()
     );
 
-    // 12 MiB − 4 KiB: base64-nya nyaris tepat di batas body (16 MiB), jadi permintaan masih
+    // 18 MiB − 4 KiB: base64-nya nyaris tepat di batas body (24 MiB), jadi permintaan masih
     // dibaca dan ditolak oleh validasi ukuran.
     let ticket_id = id(&submit(&server, TOKEN_STUDENT, "Unggahan kelewat besar").await);
     let message = expect_code(
@@ -1144,7 +1170,7 @@ async fn largest_legit_upload_fits_the_body_limit() {
                     "ticketId": ticket_id,
                     "skorSimilarity": 10,
                     "catatanStaff": "",
-                    "fileHasil": upload("hasil.pdf", "application/pdf", &vec![0_u8; 12 * mib - 4096]),
+                    "fileHasil": upload("hasil.pdf", "application/pdf", &vec![0_u8; 18 * mib - 4096]),
                 }),
             )
             .await,
@@ -1178,6 +1204,41 @@ async fn largest_legit_naskah_fits_the_body_limit() {
         .await)
     .await;
     assert_eq!(data["ticket"]["status"], "Menunggu");
+}
+
+/// Pengajuan baru terbesar yang diizinkan — naskah 10 MiB ditambah surat lampiran PDF 5 MiB
+/// (±20 MiB sebagai base64) — masih masuk batas body, dan PDF lampiran tersimpan dengan MIME
+/// dari ekstensinya.
+#[tokio::test]
+async fn largest_legit_pengajuan_fits_the_body_limit() {
+    let server = TestServer::start().await;
+    register_rina(&server).await;
+
+    let pdf = vec![0_u8; 5 * 1024 * 1024];
+    let data = ok(server
+        .call(
+            TOKEN_STUDENT,
+            "submitTicket",
+            json!({
+                "jenisDokumen": "Proposal Skripsi",
+                "judulSingkat": "Pengajuan terbesar",
+                "naskah": upload("naskah.docx", DOCX_MIME, &vec![0_u8; 10 * 1024 * 1024]),
+                "buktiBayar": upload("lampiran.pdf", "application/pdf", &pdf),
+            }),
+        )
+        .await)
+    .await;
+    assert_eq!(data["ticket"]["status"], "Menunggu");
+
+    let ticket_id = id(&data["ticket"]);
+    let lampiran = get_file(&server, TOKEN_STUDENT, &ticket_id, "bukti", None).await;
+    assert_eq!(lampiran["mimeType"], "application/pdf");
+    assert_eq!(lampiran["base64"], encode_base64(&pdf));
+    let file_name = lampiran["fileName"].as_str().expect("fileName ada");
+    assert!(
+        file_name.starts_with("BUKTI_") && file_name.ends_with(".pdf"),
+        "{file_name}"
+    );
 }
 
 /// Body dengan terlalu banyak nilai JSON ditolak sebelum token diperiksa. Tanpa batas ini,
@@ -1573,7 +1634,7 @@ async fn submit_fix_for_both_files_uses_fix_suffix_and_replaces_files() {
         "VALIDATION_ERROR",
     )
     .await;
-    assert_eq!(message, "Bukti pembayaran pengganti wajib diunggah.");
+    assert_eq!(message, "Surat lampiran pengganti wajib diunggah.");
 
     let message = expect_code(
         server
@@ -1773,7 +1834,7 @@ async fn submit_ticket_requires_profile_and_valid_fields() {
         "VALIDATION_ERROR",
     )
     .await;
-    assert_eq!(message, "Bukti pembayaran wajib diunggah.");
+    assert_eq!(message, "Surat lampiran wajib diunggah.");
 
     let mut oversize_naskah = base;
     oversize_naskah["naskah"] = upload(
@@ -2483,14 +2544,14 @@ async fn cancel_ticket_rules() {
         .call(
             TOKEN_STAFF,
             "cancelTicket",
-            json!({ "ticketId": menunggu, "alasan": "Bukti transfer palsu atau hasil rekayasa" }),
+            json!({ "ticketId": menunggu, "alasan": "Surat lampiran palsu atau hasil rekayasa" }),
         )
         .await)
     .await;
     assert_eq!(cancelled["ticket"]["status"], "Ditolak");
     assert_eq!(
         cancelled["ticket"]["catatanStaff"],
-        "Bukti transfer palsu atau hasil rekayasa"
+        "Surat lampiran palsu atau hasil rekayasa"
     );
     assert_eq!(cancelled["ticket"]["diprosesOleh"], STAFF_NAME);
     assert_ne!(cancelled["ticket"]["waktuSelesai"], "");
@@ -2702,7 +2763,7 @@ async fn deleting_a_ticket_spares_files_still_used_by_another_ticket() {
         .bind(id(&second))
         .execute(&server.state.db)
         .await
-        .expect("berbagi bukti pembayaran");
+        .expect("berbagi surat lampiran");
 
     let deleted = ok(server
         .call(
@@ -3407,7 +3468,7 @@ async fn bulk_delete_spares_files_still_used_by_other_tickets() {
         .bind(id(&june))
         .execute(&server.state.db)
         .await
-        .expect("berbagi bukti pembayaran");
+        .expect("berbagi surat lampiran");
     let open_history: String = sqlx::query_scalar("SELECT check_history FROM tickets WHERE id = ?")
         .bind(&open_id)
         .fetch_one(&server.state.db)
@@ -3593,7 +3654,7 @@ async fn staff_bootstrap_lists_only_open_tickets_and_sums_every_file() {
         .call(
             TOKEN_STAFF,
             "cancelTicket",
-            json!({ "ticketId": id(&cancelled), "alasan": "Bukti transfer palsu" }),
+            json!({ "ticketId": id(&cancelled), "alasan": "Surat lampiran palsu" }),
         )
         .await)
     .await;
@@ -3773,7 +3834,7 @@ async fn email_templates_match_the_documented_text() {
             subject: format!("[LPPM Turnitin] Perlu Perbaikan Berkas — {ticket_id}"),
             body: format!(
                 "Halo Rina Mahasiswi,\n\nBerkas pada pengajuan {ticket_id} memerlukan perbaikan sebelum diproses ke Turnitin:\n\
-                 - Berkas yang perlu diperbaiki: File Naskah dan Bukti Pembayaran\n\
+                 - Berkas yang perlu diperbaiki: File Naskah dan Surat Lampiran\n\
                  - Catatan Admin: Berkas perlu diperbaiki\n\n\
                  PENTING: Anda TIDAK PERLU membayar ulang. Silakan buka portal dan klik tombol \"Perbaiki Berkas\" pada tiket ini:\n\
                  {PORTAL_URL}\n\nSalam,\nLPPM"
@@ -3899,7 +3960,7 @@ async fn email_templates_match_the_documented_text() {
         .call(
             TOKEN_STAFF,
             "cancelTicket",
-            json!({ "ticketId": cancel_id, "alasan": "Bukti transfer palsu atau hasil rekayasa" }),
+            json!({ "ticketId": cancel_id, "alasan": "Surat lampiran palsu atau hasil rekayasa" }),
         )
         .await)
     .await;
@@ -3910,7 +3971,7 @@ async fn email_templates_match_the_documented_text() {
             subject: format!("[LPPM Turnitin] Tiket Dibatalkan — {cancel_id}"),
             body: format!(
                 "Halo Rina Mahasiswi,\n\nPengajuan cek Turnitin {cancel_id} (Dibatalkan) dibatalkan secara permanen.\n\
-                 Alasan: Bukti transfer palsu atau hasil rekayasa\n\n\
+                 Alasan: Surat lampiran palsu atau hasil rekayasa\n\n\
                  Jika Anda ingin melakukan pengajuan baru yang sah, silakan akses portal:\n\
                  {PORTAL_URL}\n\nSalam,\nLPPM"
             ),

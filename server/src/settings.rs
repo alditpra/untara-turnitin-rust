@@ -34,7 +34,7 @@ pub enum SettingKey {
     DaftarJenisDokumen,
     /// Alasan perbaikan naskah (JSON array).
     DaftarAlasanPerbaikanNaskah,
-    /// Alasan perbaikan bukti pembayaran (JSON array).
+    /// Alasan perbaikan surat lampiran (JSON array).
     DaftarAlasanPerbaikanBayar,
     /// Alasan penolakan permanen (JSON array).
     DaftarAlasanTolakPermanen,
@@ -197,14 +197,14 @@ const DEFAULT_ALASAN_NASKAH: [&str; 3] = [
 ];
 
 const DEFAULT_ALASAN_BAYAR: [&str; 3] = [
-    "Foto bukti pembayaran buram / terpotong",
-    "Nominal transfer belum sesuai ketentuan",
-    "Bukti transfer belum menyertakan tanggal/jam",
+    "Surat lampiran buram / terpotong / tidak terbaca",
+    "Surat lampiran belum ditandatangani atau belum lengkap",
+    "Surat lampiran tidak sesuai dengan naskah yang diajukan",
 ];
 
 const DEFAULT_ALASAN_TOLAK: [&str; 3] = [
-    "Bukti transfer palsu atau hasil rekayasa",
-    "Penggunaan ulang struk pembayaran lama (duplikat)",
+    "Surat lampiran palsu atau hasil rekayasa",
+    "Penggunaan ulang surat lampiran lama (duplikat)",
     "Pembatalan atas permintaan mahasiswa",
 ];
 
@@ -237,7 +237,7 @@ pub struct Settings {
     pub daftar_jenis_dokumen: Vec<String>,
     /// Alasan perbaikan naskah.
     pub daftar_alasan_perbaikan_naskah: Vec<String>,
-    /// Alasan perbaikan bukti pembayaran.
+    /// Alasan perbaikan surat lampiran.
     pub daftar_alasan_perbaikan_bayar: Vec<String>,
     /// Alasan penolakan permanen.
     pub daftar_alasan_tolak_permanen: Vec<String>,

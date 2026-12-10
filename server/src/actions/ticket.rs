@@ -39,11 +39,11 @@ pub async fn submit_ticket(
         return Err(AppError::validation("Jenis dokumen dan judul singkat wajib diisi.").into());
     }
     let naskah = required_file(payload, "naskah", "File naskah wajib diunggah.")?;
-    let bukti = required_file(payload, "buktiBayar", "Bukti pembayaran wajib diunggah.")?;
+    let bukti = required_file(payload, "buktiBayar", "Surat lampiran wajib diunggah.")?;
     // Format, ukuran, dan decode diperiksa sebelum kuota antrean dan sebelum kunci tulis
     // diambil; urutan ini menentukan error mana yang dikirim.
     let naskah_upload = validated_upload(naskah, &NASKAH_RULES, "File Naskah").await?;
-    let bukti_upload = validated_upload(bukti, &BUKTI_RULES, "Bukti Pembayaran").await?;
+    let bukti_upload = validated_upload(bukti, &BUKTI_RULES, "Surat Lampiran").await?;
 
     let now = time::now();
     let now_iso = time::to_iso(now);
@@ -188,7 +188,7 @@ pub async fn submit_fix(
         Some(required_file(
             payload,
             "buktiBayar",
-            "Bukti pembayaran pengganti wajib diunggah.",
+            "Surat lampiran pengganti wajib diunggah.",
         )?)
     } else {
         None
@@ -219,7 +219,7 @@ pub async fn submit_fix(
         state,
         bukti,
         &BUKTI_RULES,
-        "Bukti Pembayaran",
+        "Surat Lampiran",
         UploadTarget {
             kind: FileKind::Bukti,
             month: &month,

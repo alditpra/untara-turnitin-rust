@@ -249,9 +249,9 @@ impl<'de> Deserialize<'de> for TicketStatus {
 pub enum FixTarget {
     /// Hanya naskah.
     Naskah,
-    /// Hanya bukti pembayaran.
+    /// Hanya surat lampiran.
     BuktiBayar,
-    /// Naskah dan bukti pembayaran.
+    /// Naskah dan surat lampiran.
     Keduanya,
 }
 
@@ -270,7 +270,7 @@ impl FixTarget {
         matches!(self, Self::Naskah | Self::Keduanya)
     }
 
-    /// Apakah bukti pembayaran perlu diganti untuk target ini.
+    /// Apakah surat lampiran perlu diganti untuk target ini.
     pub fn needs_bukti(self) -> bool {
         matches!(self, Self::BuktiBayar | Self::Keduanya)
     }
@@ -279,8 +279,8 @@ impl FixTarget {
     pub fn label(self) -> &'static str {
         match self {
             Self::Naskah => "File Naskah",
-            Self::BuktiBayar => "Bukti Pembayaran",
-            Self::Keduanya => "File Naskah dan Bukti Pembayaran",
+            Self::BuktiBayar => "Surat Lampiran",
+            Self::Keduanya => "File Naskah dan Surat Lampiran",
         }
     }
 }
@@ -372,7 +372,7 @@ pub struct Ticket {
     pub judul_singkat: String,
     /// ID berkas naskah saat ini.
     pub file_naskah_id: String,
-    /// ID berkas bukti pembayaran saat ini.
+    /// ID berkas surat lampiran saat ini.
     pub file_bukti_bayar_id: String,
     /// Status saat ini.
     pub status: TicketStatus,
@@ -1047,7 +1047,7 @@ mod tests {
         assert!(!FixTarget::BuktiBayar.needs_naskah() && FixTarget::BuktiBayar.needs_bukti());
         assert_eq!(
             FixTarget::Keduanya.label(),
-            "File Naskah dan Bukti Pembayaran"
+            "File Naskah dan Surat Lampiran"
         );
         assert!("Semua".parse::<FixTarget>().is_err());
     }

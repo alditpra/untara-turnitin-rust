@@ -9,6 +9,9 @@ node_modules
 /.svelte-kit
 /build
 
+# Berkas pendukung pdf.js, disalin dari node_modules (scripts/sync-pdfjs-assets.mjs)
+/static/pdfjs
+
 # Server Rust (server/)
 /server/target
 /server/data

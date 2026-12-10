@@ -13,11 +13,11 @@
 {
 	servers {
 		timeouts {
-			# Batas keras satu unggahan dari klien. Frontend sendiri berhenti menunggu setelah
-			# 45 detik, jadi unggahan yang sah selalu selesai jauh sebelum ini. Tanpa batas, klien
-			# yang mengirim sedikit-sedikit bisa menahan satu koneksi (dan memorinya) selama
-			# apa pun.
-			read_body 60s
+			# Batas keras membaca satu unggahan dari klien. Frontend sendiri berhenti menunggu
+			# setelah ukuran body ÷ 35 KB/s (±10 menit untuk pengajuan terbesar), jadi unggahan
+			# yang sah di koneksi sangat lambat selesai sebelum ini. Tanpa batas, klien yang
+			# mengirim sedikit-sedikit bisa menahan satu koneksi (dan memorinya) selama apa pun.
+			read_body 15m
 		}
 	}
 }
@@ -25,11 +25,12 @@
 api.turnitin.untara.ac.id {
 	encode zstd gzip
 
-	# Sama dengan batas di server Rust (16 MiB). PDF hasil 10 MiB menjadi ±13,3 MiB sebagai
-	# base64, jadi masih ada ruang. Caddy menolak lebih dulu dengan HTTP 413, sehingga body
-	# yang lebih besar dari ini tidak pernah dibaca server.
+	# Sama dengan batas di server Rust (24 MiB). Pengajuan terbesar — naskah 10 MiB + surat
+	# lampiran PDF 5 MiB — menjadi ±20 MiB sebagai base64, jadi masih ada ruang. Caddy menolak
+	# lebih dulu dengan HTTP 413, sehingga body yang lebih besar dari ini tidak pernah dibaca
+	# server.
 	request_body {
-		max_size 16MiB
+		max_size 24MiB
 	}
 
 	reverse_proxy 127.0.0.1:8080 {

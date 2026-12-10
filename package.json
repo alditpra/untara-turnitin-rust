@@ -8,8 +8,8 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vite dev",
-		"build": "vite build",
+	"dev": "node scripts/sync-pdfjs-assets.mjs && vite dev",
+	"build": "node scripts/sync-pdfjs-assets.mjs && vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -28,6 +28,7 @@
 		"vitest": "^5.1.2"
 	},
 	"dependencies": {
-		"pdf-lib": "^1.17.1"
+		"pdf-lib": "^1.17.1",
+		"pdfjs-dist": "^6.5.438"
 	}
 }

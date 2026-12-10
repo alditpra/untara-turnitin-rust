@@ -1,4 +1,4 @@
-//! Mengunduh naskah, bukti pembayaran, atau PDF hasil.
+//! Mengunduh naskah, surat lampiran, atau PDF hasil.
 //! Hanya pemilik tiket atau staf yang boleh.
 
 use serde_json::Value;
