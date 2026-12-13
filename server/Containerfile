@@ -1,0 +1,27 @@
+# Image API Portal Cek Turnitin LPPM (biner Rust + runtime ramping).
+# Build di GitHub Actions -> GHCR; di VPS cukup `podman pull`, tanpa compile.
+FROM docker.io/library/rust:1-trixie AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential perl \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src \
+ && printf 'fn main() {}\n' > src/main.rs \
+ && printf '' > src/lib.rs \
+ && cargo build --release || true
+COPY . .
+RUN cargo build --release
+
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /build/target/release/lppm-turnitin /app/lppm-turnitin
+RUN chmod 0755 /app/lppm-turnitin \
+ && ln -s /app/lppm-turnitin /usr/local/bin/lppm-turnitin \
+ && mkdir -p /home/lppm-turnitin
+WORKDIR /home/lppm-turnitin
+EXPOSE 8080
+ENTRYPOINT ["/app/lppm-turnitin"]
+CMD ["serve"]
