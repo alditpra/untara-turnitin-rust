@@ -11,7 +11,8 @@ RUN mkdir -p src \
  && printf '' > src/lib.rs \
  && cargo build --release || true
 COPY . .
-RUN cargo build --release
+# Sentuh source asli agar tidak dianggap lebih lama dari biner dummy cache di atas.
+RUN find src migrations -type f -exec touch {} + && cargo build --release
 
 FROM docker.io/library/debian:trixie-slim
 RUN apt-get update \
