@@ -7,9 +7,8 @@ on:
     branches: [main]
     paths:
       - "server/**"
+      - "!server/**/*.md"
       - ".github/workflows/container.yml"
-    paths-ignore:
-      - "**/*.md"
   workflow_dispatch:
 
 permissions:
