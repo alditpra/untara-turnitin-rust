@@ -10,7 +10,7 @@ curl http://127.0.0.1:8080/api      # jawaban yang benar: {"ok":true,...}
 
 `lppm-turnitin` adalah satu biner Rust: API HTTP, SQLite, dan berkas di disk, di VPS di belakang Caddy. Aplikasi web memanggil `POST /api` dengan `{action, idToken, payload}`; masuk (*login*) memakai Akun Google. Biner yang sama menjalankan perintah admin `staff`, `setting`, dan `backup`.
 
-Butuh Rust 1.94 atau yang lebih baru (pasang lewat `rustup`; periksa dengan `cargo --version`). Di VPS tambahan: Caddy atau nginx sebagai *reverse proxy*, serta akses root.
+Butuh Rust 1.94 atau yang lebih baru (pasang lewat `rustup`; periksa dengan `cargo --version`). Di VPS tambahan: Caddy atau nginx sebagai *reverse proxy*, serta akses root — atau Podman untuk menjalankan image container dari GHCR (Opsi C di bawah), tanpa Rust di VPS.
 
 **Pilih tujuan Anda:**
 
@@ -137,6 +137,20 @@ cargo build --release --target x86_64-unknown-linux-musl
 ```
 
 Untuk arsitektur lain (misalnya `aarch64-unknown-linux-musl`), ganti targetnya.
+
+**Opsi C, container dari GHCR (yang dipakai produksi):** [`Containerfile`](Containerfile) adalah build multi-stage (Rust → runtime ramping berisi biner saja). GitHub Actions ([`.github/workflows/container.yml`](../.github/workflows/container.yml)) membangunnya pada setiap push yang menyentuh `server/**` ke `main` dan menerbitkan `ghcr.io/alditpra/untara-turnitin-rust:latest` (publik) plus tag `sha-<commit penuh>`. Di VPS tidak ada kompilasi — cukup tarik dan jalankan image-nya:
+
+```bash
+podman pull ghcr.io/alditpra/untara-turnitin-rust:latest
+podman run -d --name lppm-turnitin \
+  --env-file /etc/lppm-turnitin/env \
+  -e BIND_ADDR=0.0.0.0:8080 \
+  -v /home/lppm-turnitin:/home/lppm-turnitin \
+  -p 127.0.0.1:8080:8080 \
+  ghcr.io/alditpra/untara-turnitin-rust:latest
+```
+
+Catatan container: volume dipasang persis di jalur `DATA_DIR` agar berkas `env` yang sama dapat dipakai; `BIND_ADDR` di dalam container harus `0.0.0.0:8080` karena port-forward rootless menuju IP container, sedangkan publish di host tetap hanya `127.0.0.1:8080`. Perintah admin dijalankan dengan `podman exec lppm-turnitin lppm-turnitin …`; systemd dengan `podman-auto-update` (timer) dapat menarik image `latest` baru secara berkala. Cara systemd + Caddy di bawah tetap valid sebagai alternatif.
 
 ## Menyebarkan ke VPS
 
@@ -314,5 +328,6 @@ server/
 ├── tests/api.rs                    # tes integrasi lewat HTTP
 ├── tests/cli.rs                    # tes CLI: biner sungguhan, sumber konfigurasi
 ├── API.md                          # kontrak API, perilaku, keputusan desain
-└── deploy/                         # unit systemd dan Caddyfile
+├── Containerfile                   # image container (build di GitHub Actions -> GHCR)
+└── deploy/                         # unit systemd dan Caddyfile (alternatif non-container)
 ```

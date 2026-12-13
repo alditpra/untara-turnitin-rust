@@ -7,8 +7,8 @@ Portal bagi mahasiswa untuk mengajukan pengecekan naskah ke Turnitin melalui LPP
 | Bagian | Dibangun dengan | Berjalan di |
 | --- | --- | --- |
 | Aplikasi web (*frontend*) | SvelteKit + `adapter-static` (situs statis) | Cloudflare Pages, atau layanan situs statis lain |
-| API | Rust (axum), satu biner `lppm-turnitin` | VPS, di belakang Caddy |
-| Data | SQLite (`lppm_turnitin.db`) + folder `files/` | VPS, `/home/lppm-turnitin/` |
+| API | Rust (axum), satu biner `lppm-turnitin` | VPS: container Podman dari image GHCR (produksi), atau biner systemd di belakang Caddy |
+| Data | SQLite (`lppm_turnitin.db`) + folder `files/` | VPS, `/home/lppm-turnitin/` (volume host untuk container) |
 
 **Pilih tujuan Anda:**
 
@@ -156,6 +156,8 @@ Selama statusnya masih **Testing**, hanya surel yang terdaftar di **Test users**
 ### Tahap 2 dari 3: API di VPS
 
 Butuh VPS dengan akses root dan Caddy, serta biner `lppm-turnitin` hasil pembangunan (*build*). Cara membangunnya: [server/README.md, bagian Membangun biner untuk VPS](server/README.md#membangun-biner-untuk-vps).
+
+**Cara yang dipakai produksi saat ini — container dari GHCR:** GitHub Actions membangun image dari [`server/Containerfile`](server/Containerfile) pada setiap push ke `main` dan menerbitkannya sebagai `ghcr.io/alditpra/untara-turnitin-rust:latest`. Di VPS image itu dijalankan sebagai container Podman (rootless + Quadlet), lalu diteruskan lewat Worker + Cloudflare Tunnel — tanpa domain `api` dan tanpa compile di VPS. Rinciannya: [server/README.md, Opsi C](server/README.md#membangun-biner-untuk-vps). Langkah systemd + Caddy di bawah tetap merupakan cara alternatif.
 
 Perintah di bawah dijalankan di VPS, dari folder yang berisi biner `lppm-turnitin` dan folder `deploy/`.
 
