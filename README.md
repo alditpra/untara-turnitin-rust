@@ -1,211 +1,301 @@
 # Portal Layanan Cek Turnitin — LPPM UNTARA
 
-Aplikasi web layanan pengecekan similarity **Turnitin**: frontend **SvelteKit (SPA statis)** yang dihosting sebagai situs statis (Cloudflare Pages), dan API **Rust + SQLite** yang berjalan sebagai satu biner di VPS. Login memakai **Akun Google**.
+**Coba sekarang:** `npm install` → `npm run dev` → buka <http://localhost:5173> → klik salah satu tombol demo. Belum perlu konfigurasi apa pun.
 
-| Bagian | Teknologi | Tempat |
+Portal bagi mahasiswa untuk mengajukan pengecekan naskah ke Turnitin melalui LPPM dan mengunduh hasilnya. Masuk (*login*) memakai Akun Google.
+
+| Bagian | Dibangun dengan | Berjalan di |
 | --- | --- | --- |
-| Frontend | SvelteKit + `adapter-static` | Cloudflare Pages (atau hosting statis lain) |
-| API | Rust (axum), satu biner `lppm-turnitin` | VPS, di belakang Caddy — lihat [server/README.md](server/README.md) |
-| Database & berkas | SQLite (`lppm_turnitin.db`) + folder `files/` di disk | VPS, `/home/lppm-turnitin/` |
+| Aplikasi web (*frontend*) | SvelteKit + `adapter-static` (situs statis) | Cloudflare Pages, atau layanan situs statis lain |
+| API | Rust (axum), satu biner `lppm-turnitin` | VPS, di belakang Caddy |
+| Data | SQLite (`lppm_turnitin.db`) + folder `files/` | VPS, `/home/lppm-turnitin/` |
 
----
+**Pilih tujuan Anda:**
 
-## Fitur Utama
+1. Mencoba dulu: [Jalankan di komputer sendiri](#1-jalankan-di-komputer-sendiri)
+2. Akan naik ke produksi: [Menyebarkan ke produksi](#4-menyebarkan-ke-produksi)
+3. Mengelola yang sudah berjalan: [Pemeliharaan](#5-pemeliharaan)
+4. Ada yang gagal: [Jika terjadi kesalahan](#6-jika-terjadi-kesalahan)
+5. Memahami perilaku portal: [Fitur](#2-fitur) dan [Aturan tiket](#3-aturan-tiket)
 
-### Portal Mahasiswa
-- **Login Akun Google** (Google Identity Services) dan pengisian profil 1 kali (NIM, Nama Lengkap, Program Studi, No. WhatsApp) — mendukung edit profil & WhatsApp kapan saja.
-- **Pengajuan Cek Baru:** Unggah naskah (`.docx`, maks 10 MB) dan surat lampiran berupa gambar (`.jpg` / `.jpeg` / `.png`, maks 10 MB; dikompres otomatis di browser sebelum dikirim) atau `.pdf` (maks 5 MB).
-- **Unggah & Unduh di Koneksi Lambat:** Tombol kirim menampilkan persentase unggah dan bisa dibatalkan (berkas tetap terpilih). Bila jawaban server tidak terdengar, portal memeriksa dulu apakah datanya sudah masuk sebelum melaporkan gagal, sehingga mencoba lagi tidak membuat tiket ganda. Tombol unduh menampilkan jumlah data yang sudah diterima; unduhan boleh berapa lama pun selama datanya masih mengalir.
-- **1 Tiket = 1 Pembayaran:**
-  - Jika berkas salah/buram (`Perlu Perbaikan`), mahasiswa mengganti file yang diminta saja tanpa membayar ulang.
-  - Jika skor melebihi batas kelulusan (`Revisi`), mahasiswa dapat mengirim naskah revisi pada tiket yang sama hingga **3x total pengecekan** (`1x` awal + `2x` revisi, dapat diatur lewat `maksCekPerTiket`) tanpa membayar ulang.
-- **Unduh Surat Keterangan Lulus:** Untuk tiket berstatus `Lulus`, mahasiswa bisa mengunduh surat keterangan hasil cek Turnitin (PDF) langsung dari kartu tiketnya, tanpa perlu meminta admin. Surat disusun di browser dari data tiket, sama seperti yang diunduh admin.
-- **Cek Status & Riwayat PDF:** Modal `Cek status` dengan timeline progres langsung, tombol `Refresh`, riwayat skor & unduh PDF per putaran cek, serta opsi siapkan pesan WhatsApp konfirmasi ke Admin LPPM resmi.
+## 1. Jalankan di komputer sendiri
 
-### Dashboard Admin LPPM
-- **Antrean FIFO & Soft Lock Multi-Admin:** Saat admin mengunduh naskah, tiket otomatis terkunci (`Diproses` oleh nama admin) agar tidak dicek ganda oleh admin lain, dengan opsi `Lepas kunci`.
-- **Verifikasi Surat Lampiran:** Pratinjau langsung gambar maupun PDF (halaman demi halaman) tanpa keluar halaman.
-- **Aksi Lengkap:** Minta perbaikan berkas (`Naskah`, `Surat Lampiran`, atau `Keduanya`), input nilai similarity (`0–100%`) + unggah PDF hasil Turnitin (maks 10 MB), tolak permanen, atau hapus tiket beserta seluruh berkasnya dari server (untuk tiket salah unggah atau mahasiswa yang sudah lulus; nomor tiket yang sudah dipakai tidak pernah dipakai ulang).
-- **Riwayat Arsip & Pesan WhatsApp Otomatis:** Pencarian riwayat berhalaman berdasarkan NIM/nama/email/ID tiket/status/prodi, dengan filter periode tanggal selesai (Hari ini, 7/30 hari terakhir, Bulan ini, Bulan lalu, atau rentang kustom). Di ponsel kotak cari menempati satu baris, di bawahnya tombol "Filter" (lembar berisi status, prodi, periode, dan "Hapus filter"; berlaku setelah "Terapkan") dan "Hapus semua"; di desktop kontrolnya terbaris dan kedua aksi "Hapus…" ada di satu menu "⋮". Kartu ringkasan "Ukuran berkas" menampilkan total ukuran seluruh berkas yang tersimpan di server (naskah, surat lampiran, dan PDF hasil). Setelah sebuah periode dipilih, "Hapus semua" menghapus seluruh riwayat yang cocok dengan filter itu sekaligus beserta berkasnya — jumlah tiket dan ukuran berkasnya ditampilkan lebih dulu, dan tiket yang masih di antrean tidak terpengaruh — misalnya untuk mengosongkan data angkatan yang sudah lulus. Template pesan WhatsApp dua arah siap kirim lengkap dengan pengingat email login mahasiswa.
+Butuh Node.js 22 (mulai 22.17) atau 24. `npm install` gagal di versi yang lebih lama.
 
----
+### Mode Demo
 
-## Aturan Upload & Alur Status
+Butuh waktu ± 2 menit setelah `npm install` selesai.
 
-### Batas Berkas
-| Jenis Berkas | Format | Batas Maksimal | Keterangan |
-| --- | --- | --- | --- |
-| File Naskah (awal, perbaikan, revisi) | `.docx` | **10 MB** | Disarankan tanpa cover & daftar pustaka |
-| Surat Lampiran | `.jpg`, `.jpeg`, `.png`, `.pdf` | Gambar **10 MB** (berkas asli), PDF **5 MB** | Gambar otomatis diperkecil di browser hingga ≤ 600 KB agar cepat diunggah |
-| PDF Hasil Turnitin (Admin) | `.pdf` | **10 MB** | Diunggah admin setelah pengecekan selesai |
+1. Pasang dependensi: `npm install`
+2. Jalankan: `npm run dev`
+3. Buka <http://localhost:5173>, lalu klik salah satu tombol di bawah tulisan "atau coba demo".
 
-### Status Tiket
-- `Menunggu` — Masuk antrean verifikasi Admin LPPM.
-- `Diproses` — Naskah sudah diunduh/dikunci oleh admin dan sedang dicek di Turnitin.
-- `Perlu Perbaikan` — Berkas kurang sesuai; mahasiswa unggah ulang berkas tanpa bayar ulang.
-- `Revisi` — Skor melebihi batas kelulusan (default `> 25%`); bisa kirim naskah revisi selama kuota cek masih tersisa.
-- `Lulus` — Memenuhi batas similarity (default `<= 25%`); PDF hasil siap diunduh.
-- `Ditolak` — Dibatalkan permanen oleh admin beserta alasannya.
+Berhasil bila: halaman masuk memperlihatkan tiga tombol demo.
 
----
+| Tombol | Yang terlihat |
+| --- | --- |
+| **Mahasiswa** | Portal mahasiswa dengan contoh tiket |
+| **Baru** | Formulir pengisian profil |
+| **Admin** | Dasbor (*dashboard*) admin: antrean dan hasil |
 
-## Menjalankan Secara Lokal
+Data demo tersimpan di `localStorage` peramban (*browser*). Tautan `Reset data demo` mengembalikannya ke kondisi awal.
 
-### Frontend saja (Mode Demo)
+Mode Demo tersedia otomatis selama `VITE_API_URL` dan `VITE_GOOGLE_CLIENT_ID` belum keduanya terisi. `VITE_DEMO_MODE=true` memaksa Mode Demo walau keduanya sudah terisi, dan tombol Google disembunyikan.
 
-Jika `VITE_API_URL` dan `VITE_GOOGLE_CLIENT_ID` belum diisi, aplikasi otomatis menyediakan **Mode Demo** lokal (`localStorage` browser) dengan akun simulasi **Mahasiswa**, **Mahasiswa Baru**, dan **Admin**.
+Perintah lain:
 
 ```bash
-# 1. Install dependensi
-npm install
-
-# 2. Jalankan server development
-npm run dev
-```
-
-Perintah lain yang tersedia:
-
-```bash
-npm test       # Menjalankan unit test (Vitest)
-npm run check  # Type-checking Svelte & TypeScript
-npm run build  # Build static SPA ke folder build/
+npm test       # tes unit (Vitest)
+npm run check  # pemeriksaan tipe Svelte dan TypeScript
+npm run build  # situs statis ke folder build/
 npm run preview
 ```
 
-### Bersama server API asli
+### Dengan API asli
 
-Jalankan server Rust di terminal lain, lalu arahkan frontend ke sana (panduan lengkap, termasuk
-isi `.env` server: [server/README.md](server/README.md)):
+Butuh Rust 1.94 ke atas dan Client ID Google dari [Tahap 1](#tahap-1-dari-3-client-id-google).
+
+1. Siapkan konfigurasi API. Dari folder akar:
+   ```bash
+   cd server && cp .env.example .env
+   ```
+   Buka `server/.env`, lalu isi `GOOGLE_CLIENT_ID`.
+2. Jalankan API:
+   ```bash
+   cargo run -- serve
+   ```
+   Kompilasi pertama memakan waktu ± 35 detik pada prosesor 12 inti, lebih lama di mesin yang lebih lambat. API siap setelah terminal mencetak `server HTTP siap`.
+3. Di terminal lain, dari folder akar, jalankan aplikasi web. Ganti `CLIENT_ID` dengan nilai `GOOGLE_CLIENT_ID`:
+   ```bash
+   VITE_API_URL=http://localhost:8080/api VITE_GOOGLE_CLIENT_ID=CLIENT_ID npm run dev
+   ```
+4. Tambahkan admin pertama. Dari folder `server/`:
+   ```bash
+   cargo run -- staff add email@untara.ac.id
+   ```
+
+Berhasil bila: masuk dengan Akun Google berhasil, dan surel (*email*) pada langkah 4 membuka dasbor admin.
+
+Masuk dengan Akun Google di lokal hanya berhasil bila `http://localhost:5173` terdaftar di *Authorized JavaScript origins* dan `GOOGLE_CLIENT_ID` sama persis dengan `VITE_GOOGLE_CLIENT_ID`.
+
+## 2. Fitur
+
+### Portal mahasiswa
+
+- **Masuk dan profil.** Mahasiswa masuk dengan Akun Google, lalu mengisi profil satu kali: NIM, nama lengkap, program studi, dan nomor WhatsApp. Profil dapat diubah kapan saja.
+- **Mengajukan cek.** Satu pengajuan berisi naskah `.docx`, surat lampiran berupa gambar atau PDF, jenis dokumen, dan judul singkat.
+- **Satu tiket, satu pembayaran.** Berkas yang diminta admin dapat diunggah ulang, dan naskah revisi dapat dikirim pada tiket yang sama. Keduanya tidak membuat tiket baru dan tidak memungut pembayaran ulang.
+- **Memeriksa status.** Tombol `Cek status` membuka tahapan pemrosesan, tombol `Refresh`, riwayat skor similaritas (*similarity*) beserta unduhan PDF tiap putaran cek, dan templat (*template*) pesan WhatsApp untuk Admin LPPM.
+- **Mengunduh surat keterangan.** Tiket berstatus `Lulus` memiliki tombol `Unduh surat` pada kartunya. PDF surat disusun di peramban dari data tiket, sehingga mahasiswa tidak perlu meminta admin.
+
+### Unggah dan unduh di koneksi lambat
+
+- **Unggah.** Tombol kirim menampilkan persentase dan dapat dibatalkan. Berkas tetap terpilih setelah pembatalan.
+- **Batas waktu unggah mengikuti ukuran berkas.** Berkas kecil memperoleh 45 detik. Pengajuan terbesar (naskah 10 MB + surat PDF 5 MB) memperoleh sekitar 10 menit.
+- **Jawaban yang hilang tetap diperiksa.** Bila jawaban API tidak sampai karena waktu habis, koneksi terputus, atau unggahan dibatalkan, portal memuat ulang datanya dan mencari tanda bahwa permintaan ternyata sudah diterima. Mencoba lagi karena itu tidak membuat tiket ganda.
+- **Unduh.** Batas waktu 28 detik dihitung ulang setiap kali data datang, sehingga berkas besar tetap terunduh selama datanya masih mengalir.
+
+### Dasbor admin LPPM
+
+- **Antrean.** Tiket diurutkan dari yang tertua. Mengunduh naskah mengunci tiket sebagai `Diproses` atas nama admin itu, dan tiket memperlihatkan keterangan "Dikunci oleh" diikuti nama admin. Tombol `Lepas kunci` melepasnya.
+- **Memeriksa dan memproses tiket.** Surat lampiran berupa gambar atau PDF dipratinjau langsung; PDF ditampilkan halaman demi halaman. Admin dapat meminta perbaikan (`Naskah`, `Lampiran`, atau `Keduanya`), mengisi skor 0–100% sambil mengunggah PDF hasil (maksimal 10 MB), menolak tiket secara permanen, atau menghapus tiket beserta seluruh berkasnya.
+- **Riwayat.** Tiket yang sudah selesai dapat dicari menurut NIM, nama, surel, atau ID tiket, serta disaring menurut status, program studi, dan periode. Kartu `Ukuran berkas` menampilkan total ukuran berkas yang tersimpan.
+- **Hapus massal.** Dialog `Hapus semua yang tampil` menghapus seluruh riwayat yang lolos saringan beserta berkasnya. Tombolnya baru aktif setelah satu periode dipilih. Jumlah tiket, jumlah berkas, dan ukurannya ditampilkan lebih dulu; satu kali penghapusan dibatasi 10.000 tiket; tiket di antrean tidak terpengaruh.
+- **Pesan WhatsApp.** Templat pesan mengikuti status tiket dan siap dikirim ke mahasiswa, termasuk pengingat surel yang dipakai mahasiswa untuk masuk.
+
+## 3. Aturan tiket
+
+Setiap pengajuan menjadi satu tiket dengan nomor `TRN-yyyyMMdd-NNN`.
+
+| Status | Arti | Setelah itu |
+| --- | --- | --- |
+| `Menunggu` | Tiket masuk antrean admin. | Admin mengambil tiket. |
+| `Diproses` | Seorang admin mengambil tiket dan tercatat sebagai pemrosesnya. | Admin memberi hasil. |
+| `Perlu Perbaikan` | Admin meminta naskah, surat lampiran, atau keduanya diperbaiki. | Mahasiswa mengunggah ulang. Tiket kembali ke `Menunggu`. |
+| `Revisi` | Skor melewati batas lulus, dan kuota cek masih tersisa. | Mahasiswa mengirim naskah revisi. Tiket kembali ke `Menunggu`. |
+| `Lulus` | Skor tidak melewati batas lulus. Selesai. | Mahasiswa mengunduh PDF hasil dan surat keterangan. |
+| `Ditolak` | Admin membatalkan tiket secara permanen, disertai alasan. Selesai. | — |
+
+- **Satu tiket, satu pembayaran.** Perbaikan dan revisi tidak membuat tiket baru.
+- **Batas lulus.** Skor dibulatkan ke bilangan bulat. Skor ≤ 25% berarti `Lulus`; lebih dari itu berarti `Revisi`.
+- **Kuota cek.** Satu tiket memperoleh 3 cek: 1 pemeriksaan awal dan 2 revisi.
+- **Antrean aktif.** Seorang mahasiswa memegang maksimal 3 tiket berstatus `Menunggu` atau `Diproses`.
+- **Nomor tiket tidak dipakai ulang.** Tiket yang dihapus tetap memegang nomornya.
+
+Batas lulus, kuota cek, dan antrean aktif adalah nilai bawaan (*default*). Tabel [pengaturan](#pengaturan) di bagian 5 memuat cara mengubahnya.
+
+### Batas berkas
+
+| Berkas | Format | Batas ukuran |
+| --- | --- | --- |
+| Naskah (pengajuan, perbaikan, revisi) | `.docx` | 10 MB |
+| Surat lampiran | `.jpg`, `.jpeg`, `.png` | 10 MB. Peramban memperkecil gambar ini otomatis menjadi maksimal 600 KB sebelum dikirim |
+| Surat lampiran | `.pdf` | 5 MB |
+| PDF hasil (diunggah admin) | `.pdf` | 10 MB |
+
+Saat mengajukan, mahasiswa mencentang pernyataan bahwa naskah bebas sampul dan daftar pustaka, serta surat lampiran sah dan belum pernah dipakai.
+
+## 4. Menyebarkan ke produksi
+
+Penyebaran (*deploy*) pertama kali butuh ± 20 menit. Ganti `turnitin.untara.ac.id` dengan domain Anda.
+
+Urutannya tiga tahap: Google OAuth → API di VPS → aplikasi web. API membutuhkan Client ID dari Tahap 1, dan aplikasi web membutuhkan alamat API dari Tahap 2.
+
+### Tahap 1 dari 3: Client ID Google
+
+1. Buka [Google Cloud Console](https://console.cloud.google.com/), lalu buat atau pilih proyek.
+2. Buka **Menu > Google Auth Platform**. Bila muncul **Get Started**, isi nama aplikasi dan *User support email*, lalu pilih tipe pengguna **External** (atau **Internal** bila proyek terikat dengan Google Cloud Organization). Isi *Email address*, klik **Continue**, lalu **Create**.
+3. Buka halaman **Audience**, lalu klik **Publish App** sampai statusnya **In production**.
+4. Buka halaman **Clients**, klik **Create client**, lalu pilih *Application type* **Web application**.
+5. Isi *Authorized JavaScript origins* dengan alamat aplikasi web tanpa garis miring di akhir (misalnya `https://turnitin.untara.ac.id`) dan `http://localhost:5173` untuk uji lokal. Klik **Create**, lalu salin Client ID.
+
+Berhasil bila: Anda memegang Client ID yang berakhiran `.apps.googleusercontent.com`.
+
+Selama statusnya masih **Testing**, hanya surel yang terdaftar di **Test users** yang dapat masuk.
+
+### Tahap 2 dari 3: API di VPS
+
+Butuh VPS dengan akses root dan Caddy, serta biner `lppm-turnitin` hasil pembangunan (*build*). Cara membangunnya: [server/README.md, bagian Membangun biner untuk VPS](server/README.md#membangun-biner-untuk-vps).
+
+Perintah di bawah dijalankan di VPS, dari folder yang berisi biner `lppm-turnitin` dan folder `deploy/`.
+
+1. **DNS.** Arahkan subdomain `api` ke alamat IP VPS (misalnya `api.turnitin.untara.ac.id`).
+2. **Pengguna dan biner.** Buat pengguna layanan `lppm`, folder data, lalu pasang biner:
+   ```bash
+   sudo useradd --system --home-dir /home/lppm-turnitin --shell /usr/sbin/nologin lppm
+   sudo install -d -o lppm -g lppm -m 0700 /home/lppm-turnitin
+   sudo install -Dm755 lppm-turnitin /usr/local/bin/lppm-turnitin
+   ```
+3. **Konfigurasi.** Salin [`server/.env.example`](server/.env.example) ke VPS sebagai berkas `env`, isi variabelnya menurut tabel di bawah, lalu pasang sebagai `/etc/lppm-turnitin/env`:
+   ```bash
+   sudo install -D -o root -g lppm -m 0640 env /etc/lppm-turnitin/env
+   ```
+4. **Layanan.** Pasang [`deploy/lppm-turnitin.service`](server/deploy/lppm-turnitin.service) sebagai unit systemd. Ganti nama domain di [`deploy/Caddyfile`](server/deploy/Caddyfile), lalu pasang sebagai `/etc/caddy/Caddyfile`:
+   ```bash
+   sudo install -Dm644 deploy/lppm-turnitin.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now lppm-turnitin
+   sudo install -Dm644 deploy/Caddyfile /etc/caddy/Caddyfile
+   sudo systemctl reload caddy
+   ```
+5. **Pemeriksaan.** Periksa API, lalu tambahkan admin pertama:
+   ```bash
+   curl https://api.turnitin.untara.ac.id/api     # jawaban yang benar: {"ok":true,...}
+   sudo -u lppm lppm-turnitin staff add email@untara.ac.id --name "Admin LPPM"
+   ```
+
+Nilai variabel untuk langkah 3:
+
+| Variabel | Nilai |
+| --- | --- |
+| `DATA_DIR` | `/home/lppm-turnitin` |
+| `GOOGLE_CLIENT_ID` | Client ID dari Tahap 1, sama dengan `VITE_GOOGLE_CLIENT_ID` |
+| `PORTAL_URL` | `https://turnitin.untara.ac.id` |
+| `CORS_ORIGINS` | Asal (*origin*) aplikasi web yang boleh memanggil API, dipisah koma. Misalnya `https://turnitin.untara.ac.id,https://nama-proyek.pages.dev` |
+| `SMTP_*` | Akun SMTP kampus. Kosongkan `SMTP_HOST` bila surel belum siap |
+
+Berhasil bila: `curl` menjawab `{"ok":true,...}`.
+
+Basis data, folder `files/`, dan pengaturan bawaan dibuat otomatis saat layanan pertama kali berjalan. Rincian tiap langkah: [server/README.md, bagian Menyebarkan ke VPS](server/README.md#menyebarkan-ke-vps).
+
+### Tahap 3 dari 3: Aplikasi web
+
+**Opsi A, lewat Git (Cloudflare Pages, Vercel, atau Netlify):**
+
+1. Hubungkan repositori ke layanan situs statis.
+2. Atur perintah pembangunan ke `npm run build` dan folder keluaran ke `build`.
+3. Tambahkan variabel lingkungan `VITE_API_URL` (misalnya `https://api.turnitin.untara.ac.id/api`) dan `VITE_GOOGLE_CLIENT_ID` (Client ID dari Tahap 1).
+4. Setelah penyebaran selesai, daftarkan alamat situs ke *Authorized JavaScript origins*. Tambahkan juga alamat itu ke `CORS_ORIGINS` di `/etc/lppm-turnitin/env` (ubah sebagai root), lalu jalankan `sudo systemctl restart lppm-turnitin`.
+
+**Opsi B, manual:**
+
+1. Salin `.env.example` menjadi `.env`, lalu isi `VITE_API_URL` dan `VITE_GOOGLE_CLIENT_ID`.
+2. Bangun situs: `npm run build`
+3. Unggah isi `build/` ke layanan situs statis: Direct Upload di Cloudflare Pages, GitHub Pages, atau Nginx dengan *fallback* ke `404.html`.
+
+Berhasil bila: halaman masuk memperlihatkan tombol Google, dan masuk dengan surel admin membuka dasbor admin.
+
+## 5. Pemeliharaan
+
+Setiap perintah butuh ± 1 menit, dijalankan lewat SSH ke VPS.
+
+Akun admin, nomor WhatsApp LPPM, dan pengaturan portal dikelola dengan perintah; tidak ada halaman web untuk itu. Jalankan sebagai `lppm`, dari folder mana pun, boleh selagi layanan berjalan:
 
 ```bash
-cd server && cp .env.example .env       # isi GOOGLE_CLIENT_ID, lalu:
-cargo run -- serve                      # mendengarkan di http://127.0.0.1:8080
-
-VITE_API_URL=http://localhost:8080/api npm run dev
+sudo -u lppm lppm-turnitin staff add email@untara.ac.id --name "Nama Admin"
+sudo -u lppm lppm-turnitin staff list
+sudo -u lppm lppm-turnitin staff deactivate email@untara.ac.id
+sudo -u lppm lppm-turnitin setting list
+sudo -u lppm lppm-turnitin setting set whatsappLppm 081234567890
 ```
 
-Login Google di lokal hanya bekerja bila `http://localhost:5173` terdaftar di *Authorized
-JavaScript origins* OAuth client, dan `GOOGLE_CLIENT_ID` server sama dengan
-`VITE_GOOGLE_CLIENT_ID` frontend. Tambahkan admin pertama supaya bisa membuka dashboard:
+Perubahan berlaku segera, tanpa memulai ulang layanan. Rincian: [server/README.md, bagian Perintah](server/README.md#perintah).
 
-`cargo run -- staff add email@untara.ac.id` (dari folder `server/`).
+### Pengaturan
 
----
+`setting list` menampilkan nilai yang berlaku. `setting set KUNCI NILAI` mengubahnya.
 
-## Deploy Produksi
-
-Tiga bagian: **Google OAuth**, **server API di VPS**, dan **hosting statis frontend**.
-
-### Langkah 1 — Buat Google OAuth 2.0 Client ID
-
-1. Buka [Google Cloud Console](https://console.cloud.google.com/), buat project baru (atau pilih project yang sudah ada).
-2. Masuk ke **APIs & Services > OAuth consent screen**:
-   - Pilih user type **External** (atau **Internal** jika khusus akun Google Workspace kampus yang sama).
-   - Isi nama aplikasi (mis. `Portal Cek Turnitin LPPM UNTARA`), email dukungan, dan email developer.
-   - **Penting:** Jika status publishing masih **Testing**, hanya email yang didaftarkan di **Test users** yang bisa login. Untuk dibuka ke seluruh mahasiswa, klik **Publish App** agar berstatus **In production**.
-3. Masuk ke **APIs & Services > Credentials > Create Credentials > OAuth client ID**:
-   - Application type: **Web application**.
-   - **Authorized JavaScript origins**: masukkan domain produksi frontend Anda (mis. `https://turnitin.kampus.ac.id` atau `https://nama-project.pages.dev`) serta `http://localhost:5173` bila masih ingin uji coba lokal. *(Jangan sertakan garis miring `/` di akhir URL origin.)*
-   - Klik **Create**, lalu salin **Client ID** (`xxxx.apps.googleusercontent.com`).
-
-Client ID ini dipakai dua kali: sebagai `VITE_GOOGLE_CLIENT_ID` frontend dan `GOOGLE_CLIENT_ID`
-server (harus sama persis — server menolak token yang diterbitkan untuk client lain).
-
-### Langkah 2 — Deploy Server API di VPS
-
-Ringkasan langkahnya (perintah lengkap ada di [server/README.md](server/README.md#deploy)):
-
-1. Arahkan subdomain `api` ke IP VPS (mis. `api.turnitin.untara.ac.id`).
-2. Salin biner `lppm-turnitin` ke `/usr/local/bin`, buat user layanan `lppm` beserta folder data `/home/lppm-turnitin`, dan isi `/etc/lppm-turnitin/env` (`DATA_DIR`, `GOOGLE_CLIENT_ID`, `PORTAL_URL`, `CORS_ORIGINS`, `SMTP_*`) — pemilik `root:lppm`, mode `0640`.
-3. Pasang unit systemd [`server/deploy/lppm-turnitin.service`](server/deploy/lppm-turnitin.service) dan [`server/deploy/Caddyfile`](server/deploy/Caddyfile), lalu jalankan.
-4. Cek: `curl https://api.turnitin.untara.ac.id/api` harus menjawab `{"ok":true,...}`.
-5. Tambahkan admin pertama: `sudo -u lppm lppm-turnitin staff add email@untara.ac.id --name "Admin LPPM"`.
-
-Database, struktur folder `files/`, dan pengaturan default dibuat otomatis saat server pertama
-kali dijalankan; yang disiapkan manual hanya folder datanya (langkah 2). Susunan foldernya
-dijelaskan di [server/README.md](server/README.md#lokasi-data).
-
-### Langkah 3 — Build & Deploy Frontend
-
-Frontend dibangun sebagai situs statis di folder `build/` menggunakan `@sveltejs/adapter-static`.
-
-#### Opsi A: Cloudflare Pages / Vercel / Netlify (via Git)
-1. Hubungkan repository ke layanan hosting pilihan Anda.
-2. Atur konfigurasi build:
-   - **Build command:** `npm run build`
-   - **Output directory:** `build`
-3. Tambahkan **Environment Variables**:
-   - `VITE_API_URL` = `https://api.turnitin.untara.ac.id/api`
-   - `VITE_GOOGLE_CLIENT_ID` = Client ID dari Langkah 1
-   - *(Opsional)* `VITE_DEMO_MODE` = `false` (saat kedua variable di atas terisi, Mode Demo otomatis nonaktif).
-4. Trigger deploy. Pastikan domain hasil deploy sudah terdaftar di **Authorized JavaScript origins** (Langkah 1) **dan** di `CORS_ORIGINS` server.
-
-#### Opsi B: Build Manual & Upload Folder `build/`
-1. Salin `.env.example` menjadi `.env`, lalu isi `VITE_API_URL` dan `VITE_GOOGLE_CLIENT_ID`.
-2. Jalankan `npm run build`.
-3. Unggah isi folder `build/` ke hosting statis (Cloudflare Pages Direct Upload, GitHub Pages, atau web server kampus/Nginx dengan fallback ke `404.html` / `index.html`).
-
----
-
-## Pemeliharaan & Tips Operasional
-
-Siapa saja admin, nomor WhatsApp LPPM, dan seluruh pengaturan portal dikelola lewat **SSH ke
-VPS**, dengan biner yang sama dengan server — tidak ada halaman web untuk itu. Perintahnya
-dijalankan sebagai user layanan (`sudo -u lppm lppm-turnitin …`), bisa dari folder mana pun,
-berlaku segera tanpa restart, dan boleh saat layanan sedang berjalan. Perintah dan aturan
-konfigurasinya: [server/README.md — Perintah](server/README.md#perintah); pencadangan (backup):
-[server/README.md — Operasional](server/README.md#operasional).
-
-### Mengelola Admin LPPM
-- Menambah admin: `sudo -u lppm lppm-turnitin staff add email@untara.ac.id --name "Nama Admin"`. Begitu login ke portal, akun tersebut otomatis masuk ke **Dashboard Admin LPPM**. Email diperiksa bentuknya; salah ketik ditolak, karena akun yang tidak cocok dengan email Google tidak akan pernah bisa masuk.
-- Melihat daftar: `sudo -u lppm lppm-turnitin staff list`.
-- Mencabut akses: `sudo -u lppm lppm-turnitin staff deactivate email@untara.ac.id`.
-
-### Mengatur Pengaturan Portal
-`sudo -u lppm lppm-turnitin setting list` menampilkan nilai yang berlaku;
-`sudo -u lppm lppm-turnitin setting set <Kunci> <Nilai>` mengubahnya dan langsung berlaku tanpa
-restart. Nilai yang tidak akan pernah berlaku atau tidak masuk akal (angka yang bukan angka,
-skor di luar 1–100, nomor WhatsApp yang tidak sah) ditolak.
-Contoh nomor WhatsApp LPPM: `sudo -u lppm lppm-turnitin setting set whatsappLppm 081234567890`.
-
-| Kunci | Default | Fungsi |
+| Kunci | Nilai bawaan | Kegunaan |
 | --- | --- | --- |
-| `batasLulusSimilarity` | `25` | Batas maksimum skor similarity (%) untuk status `Lulus` |
-| `maksAntreanAktif` | `3` | Maksimal tiket berstatus `Menunggu`/`Diproses` per mahasiswa |
-| `maksCekPerTiket` | `3` | Total kesempatan cek per 1 tiket (`1` awal + `2` revisi) |
-| `whatsappLppm` | *(kosong)* | Nomor WhatsApp resmi LPPM (mis. `081234567890`) untuk mengaktifkan fitur WhatsApp ke LPPM di portal mahasiswa |
-| `domainDiizinkan` | *(kosong)* | Isi domain (mis. `untara.ac.id`, pisahkan koma) jika ingin membatasi login hanya untuk email kampus |
-| `daftarProdi`, `daftarJenisDokumen`, `daftarAlasan*` | JSON array | Daftar pilihan dropdown/alasan di UI |
+| `batasLulusSimilarity` | `25` | Skor maksimum (persen) untuk `Lulus`; diisi 1–100 |
+| `maksAntreanAktif` | `3` | Jumlah tiket `Menunggu` dan `Diproses` maksimal per mahasiswa |
+| `maksCekPerTiket` | `3` | Total cek per tiket; bilangan bulat 1 atau lebih |
+| `whatsappLppm` | kosong | Nomor WhatsApp resmi LPPM. Kosong berarti tombol WhatsApp di portal mahasiswa disembunyikan |
+| `domainDiizinkan` | kosong | Domain surel yang boleh masuk, dipisah koma. Kosong berarti semua domain |
+| `daftarProdi`, `daftarJenisDokumen`, dan tiga kunci `daftarAlasan…` | daftar bawaan | Pilihan pada formulir. Nilai berupa *JSON array* atau teks yang dipisah koma |
 
-### Memperbarui Server
-Ganti biner `/usr/local/bin/lppm-turnitin` dengan hasil build baru, lalu `systemctl restart lppm-turnitin`. Migrasi database berjalan otomatis saat start.
+Nilai yang tidak akan berlaku langsung ditolak: angka yang tidak terbaca atau `0`, skor di luar 1–100, jumlah yang tidak bulat, nomor WhatsApp yang tidak sah, dan surel staf yang salah bentuk. Nomor WhatsApp diisi `08` diikuti 7–13 digit; boleh ditulis dengan awalan `+62`.
 
-### Backup & Data Uji Coba
-- **Backup** harus mencakup database **dan** folder `files/` (tabel `files` merujuk berkas di disk): `sudo -u lppm lppm-turnitin backup --out …` untuk database, lalu arsipkan `files/`.
-- **Membersihkan data uji coba:** hentikan layanan, hapus `lppm_turnitin.db` (beserta `lppm_turnitin.db-wal`/`lppm_turnitin.db-shm`) dan folder `files/` di folder data (`/home/lppm-turnitin`), lalu jalankan lagi. Database kosong dibuat ulang saat start.
-- **Email notifikasi** dikirim lewat SMTP. Bila `SMTP_HOST` kosong atau pengiriman gagal, portal tetap berjalan normal — hanya notifikasinya yang tidak terkirim (tercatat di log).
+### Tugas rutin
 
----
+1. **Memperbarui biner.** Ganti `/usr/local/bin/lppm-turnitin` dengan hasil pembangunan baru, lalu jalankan `sudo systemctl restart lppm-turnitin`. Migrasi basis data berjalan otomatis saat mulai. Tunggu sampai layanan aktif lagi sebelum menjalankan perintah `staff` atau `setting`.
+2. **Mencadangkan (*backup*) data.** Basis data dan folder `files/` harus dicadangkan bersama:
+   ```bash
+   sudo -u lppm lppm-turnitin backup --out /home/lppm-turnitin/backup/lppm_turnitin-$(date +%F).db
+   sudo tar -C /home/lppm-turnitin -czf /home/lppm-turnitin/backup/lppm_turnitin-$(date +%F)-files.tgz files
+   ```
+3. **Menghapus data uji.** Hentikan layanan, hapus `lppm_turnitin.db` beserta `lppm_turnitin.db-wal` dan `lppm_turnitin.db-shm` bila ada, dan hapus folder `files/` di `/home/lppm-turnitin`. Jalankan layanan lagi; basis data kosong dibuat saat mulai.
+4. **Surel notifikasi.** Surel dikirim lewat SMTP. Bila `SMTP_HOST` kosong atau pengiriman gagal, portal tetap berjalan; kegagalannya hanya tercatat pada catatan layanan (`journalctl -u lppm-turnitin`).
 
-## Struktur Proyek
+## 6. Jika terjadi kesalahan
+
+| Gejala | Penyebab | Perbaikan |
+| --- | --- | --- |
+| `npm install` gagal di awal | Node.js lebih lama dari 22.17 | Pasang Node.js 22.17 atau 24 ke atas, lalu jalankan lagi |
+| Tombol Google tidak muncul, yang ada tulisan "Login Google belum dikonfigurasi" | `VITE_API_URL` atau `VITE_GOOGLE_CLIENT_ID` belum terisi, atau `VITE_DEMO_MODE=true` | Isi kedua variabel itu, kosongkan `VITE_DEMO_MODE`, lalu jalankan ulang `npm run dev` atau `npm run build` |
+| Tombol Google muncul, tetapi masuk gagal | `http://localhost:5173` atau alamat situs belum terdaftar di *Authorized JavaScript origins*, atau Client ID di API berbeda dari yang dipakai aplikasi web | Daftarkan alamatnya di *Authorized JavaScript origins*, dan samakan `GOOGLE_CLIENT_ID` dengan `VITE_GOOGLE_CLIENT_ID` |
+| Masuk berhasil, tetapi yang terbuka adalah formulir profil mahasiswa, bukan dasbor admin | Surel belum terdaftar sebagai admin | Jalankan `sudo -u lppm lppm-turnitin staff add surel@untara.ac.id` |
+| Perintah berhenti dengan pesan `DATA_DIR belum diisi` | Perintah tidak menemukan `DATA_DIR`; di lokal, `.env` hanya dibaca dari folder kerja | Jalankan dari folder `server/`, atau tambahkan `--env-file BERKAS`. Di VPS, jalankan sebagai `sudo -u lppm lppm-turnitin …` |
+
+## 7. Struktur proyek
 
 ```text
-├── server/                  # API Rust + SQLite (satu biner untuk VPS) — lihat server/README.md
-│   ├── src/                 # endpoint /api, auth Google, aksi, penyimpanan
-│   ├── migrations/          # Skema SQLite (ter-embed di biner)
-│   ├── tests/               # Tes integrasi: lewat HTTP, dan lewat biner sungguhan
-│   ├── deploy/              # Unit systemd dan Caddyfile
-│   └── API.md               # Kontrak API, perilaku, dan keputusan desain
+├── server/                  # API Rust + SQLite
+│   ├── src/                 # endpoint /api, autentikasi Google, aksi, penyimpanan
+│   │   └── actions/         # satu modul per kelompok aksi
+│   ├── migrations/          # skema SQLite (tertanam di biner)
+│   ├── tests/               # tes integrasi lewat HTTP dan tes biner
+│   ├── deploy/              # unit systemd dan Caddyfile
+│   ├── API.md               # kontrak API dan keputusan desain
+│   └── README.md            # menjalankan, membangun, menyebarkan, mengoperasikan API
 ├── src/
 │   ├── lib/
-│   │   ├── api/             # HTTP client API + mockBackend untuk Mode Demo
-│   │   ├── components/      # Komponen UI (StudentPortal, StaffDashboard, sheets, toaster)
-│   │   ├── stores/          # State reaktif Svelte 5 (portal, toast, theme)
-│   │   ├── utils/           # Formatter, aturan upload, template WA, kompresi gambar, pratinjau PDF, periode riwayat
-│   │   └── types.ts         # Definisi tipe TypeScript
-│   └── routes/              # Halaman utama SPA
-├── scripts/                 # Skrip bantu build (aset pendukung pdf.js ke static/pdfjs)
-├── static/                  # Aset statis (termasuk static/pdfjs/ hasil skrip; diabaikan git)
-├── .env.example             # Template environment variable frontend
-└── vite.config.ts           # Konfigurasi Vite + SvelteKit adapter-static
+│   │   ├── api/             # klien HTTP dan Mode Demo (mockBackend)
+│   │   ├── components/      # StudentPortal, StaffDashboard, dan komponen kecil
+│   │   ├── stores/          # keadaan Svelte 5: portal, toast, tema
+│   │   ├── utils/           # pemformat, aturan unggah, templat WhatsApp, gambar, PDF, periode
+│   │   └── types.ts
+│   └── routes/              # halaman utama aplikasi
+├── scripts/                 # menyalin aset pdf.js ke static/pdfjs sebelum `npm run dev` dan `npm run build`
+├── static/                  # aset statis (static/pdfjs/ diabaikan git)
+├── .env.example             # contoh variabel lingkungan aplikasi web
+└── vite.config.ts           # Vite + adapter-static
 ```
+
+## 8. Bacaan lanjutan
+
+| Dokumen | Isi |
+| --- | --- |
+| [`server/README.md`](server/README.md) | Menjalankan API di lokal, membangun biner, lokasi data, serta operasional: catatan layanan, cadangan, pemulihan, dan tes |
+| [`server/API.md`](server/API.md) | Kontrak HTTP, daftar aksi, aturan validasi, dan keputusan desain |
+
+Proyek ini dilisensikan di bawah [Lisensi MIT](LICENSE).
